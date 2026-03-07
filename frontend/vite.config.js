@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
+    host: true, // Enables sharing on local network
     proxy: {
       '/api': {
         target: 'http://localhost:8000',
