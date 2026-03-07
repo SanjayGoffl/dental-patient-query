@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { patientService, opsService } from '../../lib/api'
-import { MOCK_PATIENTS, MOCK_DENTAL_CHART } from '../../lib/mockData'
+import { supabase } from '../../lib/supabase'
 import { ArrowLeft, Phone, Mail, AlertTriangle, FileText, Activity, Droplets } from 'lucide-react'
 import StatusBadge from '../../components/shared/StatusBadge'
 import DentalChart from '../../components/dental/DentalChart'
@@ -19,16 +18,13 @@ export default function PatientProfile() {
       setLoading(true)
       try {
         const [patRes, apptRes, chartRes] = await Promise.all([
-          patientService.get(id),
-          opsService.listAppointments({ patient_id: id }),
-          opsService.getDentalChart(id),
+          supabase.from('patients').select('*').eq('id', id).single(),
+          supabase.from('staff_appointments').select('*').eq('patient_id', id).order('appointment_date', { ascending: false }),
+          supabase.from('dental_charts').select('*').eq('patient_id', id).single(),
         ])
-        setPatient(patRes || MOCK_PATIENTS.find(p => p.id === id) || MOCK_PATIENTS[0])
+        setPatient(patRes.data || null)
         setAppointments(apptRes.data || [])
-        setDentalChart(chartRes)
-      } catch (_) {
-        setPatient(MOCK_PATIENTS.find(p => p.id === id) || MOCK_PATIENTS[0])
-        setDentalChart(MOCK_DENTAL_CHART)
+        setDentalChart(chartRes.data?.chart_data || null)
       } finally {
         setLoading(false)
       }
@@ -44,7 +40,14 @@ export default function PatientProfile() {
     )
   }
 
-  if (!patient) return null
+  if (!patient) {
+    return (
+      <div className="flex flex-col items-center justify-center h-64 text-text-secondary gap-3">
+        <p className="font-medium">Patient not found</p>
+        <button onClick={() => navigate(-1)} className="btn btn-secondary btn-sm">Go back</button>
+      </div>
+    )
+  }
 
   const name = patient.name || 'Patient'
   const allergies = patient.allergies || []
@@ -69,13 +72,15 @@ export default function PatientProfile() {
             <div className="flex flex-wrap gap-x-5 gap-y-1 mt-2 text-sm text-text-secondary">
               <span className="flex items-center gap-1"><span className="font-mono text-xs bg-gray-100 px-1.5 py-0.5 rounded">{patient.uhid}</span></span>
               <span>{patient.age} yrs / {patient.gender === 'M' ? 'Male' : patient.gender === 'F' ? 'Female' : patient.gender}</span>
-              <span className="flex items-center gap-1"><Phone className="w-3.5 h-3.5" /> {patient.phone}</span>
-              <span className="flex items-center gap-1"><Mail className="w-3.5 h-3.5" /> {patient.email}</span>
+              {patient.phone && <span className="flex items-center gap-1"><Phone className="w-3.5 h-3.5" /> {patient.phone}</span>}
+              {patient.email && <span className="flex items-center gap-1"><Mail className="w-3.5 h-3.5" /> {patient.email}</span>}
             </div>
-            <p className="mt-2 text-sm">
-              <span className="text-text-muted">Chief Complaint:</span>
-              <span className="font-medium text-text ml-1">{patient.chiefComplaint || patient.chief_complaint}</span>
-            </p>
+            {patient.chief_complaint && (
+              <p className="mt-2 text-sm">
+                <span className="text-text-muted">Chief Complaint:</span>
+                <span className="font-medium text-text ml-1">{patient.chief_complaint}</span>
+              </p>
+            )}
           </div>
           <div className="flex gap-2 shrink-0">
             <button onClick={() => navigate('/doctor/case-history')} className="btn btn-primary btn-sm">
@@ -90,7 +95,7 @@ export default function PatientProfile() {
         <div className="space-y-4">
           <div className="card p-5">
             <h3 className="font-semibold text-text mb-3 flex items-center gap-2"><Droplets className="w-4 h-4 text-danger" /> Blood Group</h3>
-            <span className="text-2xl font-bold text-text">{patient.bloodGroup || patient.blood_group || 'N/A'}</span>
+            <span className="text-2xl font-bold text-text">{patient.blood_group || 'N/A'}</span>
           </div>
           <div className="card p-5">
             <h3 className="font-semibold text-text mb-3 flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-warning" /> Allergies</h3>
@@ -104,15 +109,15 @@ export default function PatientProfile() {
           </div>
           <div className="card p-5">
             <h3 className="font-semibold text-text mb-3 flex items-center gap-2"><Activity className="w-4 h-4 text-primary" /> Assigned To</h3>
-            <p className="text-sm text-text">{patient.assignedTo || patient.assigned_to || 'Not assigned'}</p>
-            <p className="text-xs text-text-muted mt-1">Last Visit: {patient.lastVisit || patient.last_visit || 'N/A'}</p>
+            <p className="text-sm text-text">{patient.assigned_to || 'Not assigned'}</p>
+            <p className="text-xs text-text-muted mt-1">Last Visit: {patient.last_visit || 'N/A'}</p>
           </div>
         </div>
 
         {/* Dental Chart */}
         <div className="lg:col-span-2 card p-5">
           <h3 className="font-semibold text-text mb-4">Dental Chart</h3>
-          <DentalChart chartData={dentalChart || MOCK_DENTAL_CHART} readOnly={true} />
+          <DentalChart chartData={dentalChart || {}} readOnly={true} />
         </div>
       </div>
 
@@ -138,10 +143,10 @@ export default function PatientProfile() {
                 <tbody>
                   {appointments.map(a => (
                     <tr key={a.id}>
-                      <td className="text-sm">{a.date || a.appointment_date}</td>
-                      <td className="text-sm">{a.time || a.appointment_time}</td>
-                      <td className="text-sm">{a.doctor || a.doctor_name}</td>
-                      <td><span className="badge badge-review">{a.type || a.appointment_type}</span></td>
+                      <td className="text-sm">{a.appointment_date}</td>
+                      <td className="text-sm">{a.appointment_time}</td>
+                      <td className="text-sm">{a.doctor_name}</td>
+                      <td><span className="badge badge-review">{a.appointment_type}</span></td>
                       <td className="text-sm">{a.department}</td>
                       <td>
                         <span className={`badge ${a.status === 'completed' ? 'badge-completed' : a.status === 'in_progress' ? 'badge-treatment' : 'badge-pending'}`}>

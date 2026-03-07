@@ -35,17 +35,11 @@ export default function LoginPage() {
 
   const handleQuickLogin = async (r) => {
     try {
-      if (r === 'patient') {
-        await loginAsPatient('patient@email.com', 'demo')
-        toast.success('Welcome, Ramesh!')
-        navigate('/patient')
-      } else {
-        await login('demo@dental.edu', 'demo', r)
-        toast.success(`Logged in as ${ROLE_LABELS[r]}`)
-        navigate('/doctor')
-      }
+      await login('demo@dental.edu', 'demo123', r)
+      toast.success(`Logged in as ${ROLE_LABELS[r]}`)
+      navigate('/doctor')
     } catch {
-      toast.error('Login failed')
+      toast.error('Login failed — staff demo accounts must exist in Supabase Auth')
     }
   }
 
@@ -150,7 +144,7 @@ export default function LoginPage() {
                   type="email"
                   value={email}
                   onChange={e => setEmail(e.target.value)}
-                  placeholder={mode === 'patient' ? 'ramesh@email.com' : 'doctor@dental.edu'}
+                  placeholder={mode === 'patient' ? 'patient@example.com' : 'staff@dental.edu'}
                   className="input"
                 />
               </div>
@@ -195,10 +189,9 @@ export default function LoginPage() {
 
           {/* Quick Login */}
           <div className="mt-6">
-            <p className="text-center text-xs text-text-muted mb-3">Quick Demo Access</p>
+            <p className="text-center text-xs text-text-muted mb-3">Quick Staff Demo Access</p>
             <div className="flex flex-wrap gap-2 justify-center">
               {[
-                { role: 'patient', label: 'Patient', color: 'bg-sky-100 text-sky-700 hover:bg-sky-200' },
                 { role: 'reception', label: 'Reception', color: 'bg-gray-100 text-gray-700 hover:bg-gray-200' },
                 { role: 'junior_resident', label: 'Jr. Resident', color: 'bg-blue-100 text-blue-700 hover:bg-blue-200' },
                 { role: 'senior_resident', label: 'Sr. Resident', color: 'bg-purple-100 text-purple-700 hover:bg-purple-200' },

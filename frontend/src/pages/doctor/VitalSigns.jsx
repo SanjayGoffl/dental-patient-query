@@ -1,15 +1,24 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { HeartPulse, Save, Thermometer, Activity, Wind } from 'lucide-react'
-import { MOCK_PATIENTS } from '../../lib/mockData'
+import { supabase } from '../../lib/supabase'
+import { useAuthStore } from '../../store/authStore'
 import toast from 'react-hot-toast'
 
 export default function VitalSigns() {
+  const { user } = useAuthStore()
+  const [patients, setPatients] = useState([])
   const [selectedPatient, setSelectedPatient] = useState('')
   const [vitals, setVitals] = useState({
     bp_systolic: '', bp_diastolic: '', pulse: '', temperature: '',
     respiration: '', spo2: '', weight: '', height: '', bmi: '',
     notes: '',
   })
+
+  useEffect(() => {
+    supabase.from('patients').select('id, name, uhid').order('name').then(({ data }) => {
+      setPatients(data || [])
+    })
+  }, [])
 
   const update = (field, val) => {
     setVitals(prev => {
@@ -22,9 +31,30 @@ export default function VitalSigns() {
     })
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!selectedPatient) { toast.error('Select a patient'); return }
-    toast.success('Vital signs recorded successfully')
+    const record = {
+      patient_id: selectedPatient,
+      bp_systolic: vitals.bp_systolic ? parseInt(vitals.bp_systolic) : null,
+      bp_diastolic: vitals.bp_diastolic ? parseInt(vitals.bp_diastolic) : null,
+      pulse: vitals.pulse ? parseInt(vitals.pulse) : null,
+      temperature: vitals.temperature ? parseFloat(vitals.temperature) : null,
+      respiration: vitals.respiration ? parseInt(vitals.respiration) : null,
+      spo2: vitals.spo2 ? parseInt(vitals.spo2) : null,
+      weight: vitals.weight ? parseFloat(vitals.weight) : null,
+      height: vitals.height ? parseFloat(vitals.height) : null,
+      bmi: vitals.bmi ? parseFloat(vitals.bmi) : null,
+      notes: vitals.notes,
+      recorded_by: user?.name || user?.email || '',
+    }
+    const { error } = await supabase.from('vital_signs').insert(record)
+    if (error) {
+      toast.error('Failed to save vital signs')
+    } else {
+      toast.success('Vital signs recorded successfully')
+      setVitals({ bp_systolic: '', bp_diastolic: '', pulse: '', temperature: '', respiration: '', spo2: '', weight: '', height: '', bmi: '', notes: '' })
+      setSelectedPatient('')
+    }
   }
 
   return (
@@ -41,8 +71,11 @@ export default function VitalSigns() {
         <label className="label">Select Patient</label>
         <select value={selectedPatient} onChange={e => setSelectedPatient(e.target.value)} className="input max-w-md">
           <option value="">Choose patient...</option>
-          {MOCK_PATIENTS.map(p => <option key={p.id} value={p.id}>{p.name} ({p.uhid})</option>)}
+          {patients.map(p => <option key={p.id} value={p.id}>{p.name} ({p.uhid})</option>)}
         </select>
+        {patients.length === 0 && (
+          <p className="text-xs text-text-muted mt-1">No patients registered yet</p>
+        )}
       </div>
 
       {/* Vitals Form */}

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Calendar, Clock, Search, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
-import { opsService } from '../../lib/api'
+import { supabase } from '../../lib/supabase'
 
 export default function Appointments() {
   const [appointments, setAppointments] = useState([])
@@ -12,8 +12,8 @@ export default function Appointments() {
   const load = async () => {
     setLoading(true)
     try {
-      const res = await opsService.listAppointments()
-      setAppointments(res.data || [])
+      const { data } = await supabase.from('staff_appointments').select('*').order('appointment_date', { ascending: false }).order('appointment_time')
+      setAppointments(data || [])
     } finally {
       setLoading(false)
     }

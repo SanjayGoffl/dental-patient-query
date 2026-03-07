@@ -1,47 +1,53 @@
 import { useState, useEffect } from 'react'
 import { FileText, Download, Eye, Search, Calendar, RefreshCw } from 'lucide-react'
-import { fileService } from '../../lib/api'
 import Modal from '../../components/shared/Modal'
-
-const MOCK_REPORTS = [
-  { id: 'R001', type: 'OPG', date: '2026-02-15', doctor: 'Dr. Karthik N', status: 'ready', summary: 'Full mouth panoramic radiograph showing no significant pathology. Impacted 38 noted.' },
-  { id: 'R002', type: 'RVG/IOPA', date: '2026-02-14', doctor: 'Dr. Diva Chaitava', status: 'ready', summary: 'Periapical radiograph of #46 showing deep caries approaching pulp. Radiolucency at apex.' },
-  { id: 'R003', type: 'Blood Test', date: '2026-02-10', doctor: 'Lab', status: 'ready', summary: 'CBC within normal limits. Blood sugar - Fasting: 98 mg/dL. HbA1c: 5.4%' },
-  { id: 'R004', type: 'CBCT', date: '2026-02-08', doctor: 'Dr. Karthik N', status: 'processing', summary: '' },
-]
+import { supabase } from '../../lib/supabase'
+import { useAuthStore } from '../../store/authStore'
 
 export default function Reports() {
-  const [reports, setReports] = useState(MOCK_REPORTS)
+  const { user } = useAuthStore()
+  const [reports, setReports] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [viewReport, setViewReport] = useState(null)
 
   const load = async () => {
+    if (!user) return
     setLoading(true)
     try {
-      const res = await fileService.list('report')
-      if (res.data && res.data.length > 0) {
-        setReports(res.data.map(f => ({
+      const { data, error } = await supabase
+        .from('patient_reports')
+        .select('*')
+        .eq('patient_id', user.id)
+        .order('created_at', { ascending: false })
+
+      if (error) throw error
+
+      if (data && data.length > 0) {
+        setReports(data.map(f => ({
           id: f.id,
-          type: f.category || f.file_type || 'Report',
+          type: f.file_type ? f.file_type.toUpperCase() : 'Report',
           date: (f.created_at || '').split('T')[0],
-          doctor: f.uploaded_by_name || 'Doctor',
+          doctor: 'Self Uploaded',
           status: 'ready',
-          summary: f.description || '',
-          url: f.url,
+          summary: f.file_name || '',
+          url: f.file_url,
         })))
+      } else {
+        setReports([])
       }
-    } catch (_) {
-      // keep mock data
+    } catch (err) {
+      console.error(err)
     } finally {
       setLoading(false)
     }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [user])
 
   const filtered = reports.filter(r =>
     (r.type || '').toLowerCase().includes(search.toLowerCase()) ||
+    (r.summary || '').toLowerCase().includes(search.toLowerCase()) ||
     (r.doctor || '').toLowerCase().includes(search.toLowerCase())
   )
 
@@ -73,9 +79,8 @@ export default function Reports() {
             <div key={report.id} className="card p-5 hover:shadow-md transition-shadow">
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3">
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                    report.status === 'ready' ? 'bg-success/10' : 'bg-warning/10'
-                  }`}>
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${report.status === 'ready' ? 'bg-success/10' : 'bg-warning/10'
+                    }`}>
                     <FileText className={`w-5 h-5 ${report.status === 'ready' ? 'text-success' : 'text-warning'}`} />
                   </div>
                   <div>
@@ -91,6 +96,7 @@ export default function Reports() {
               <div className="flex items-center gap-1 mt-3 text-xs text-text-muted">
                 <Calendar className="w-3 h-3" /> {report.date}
               </div>
+              <p className="text-xs text-text-secondary mt-2 truncate">{report.summary}</p>
 
               {report.status === 'ready' && (
                 <div className="flex gap-2 mt-4">
@@ -117,7 +123,7 @@ export default function Reports() {
       )}
 
       {/* Report Detail Modal */}
-      <Modal isOpen={!!viewReport} onClose={() => setViewReport(null)} title={`Report: ${viewReport?.type}`} size="lg">
+      <Modal open={!!viewReport} onClose={() => setViewReport(null)} title={`Report: ${viewReport?.type}`} size="lg">
         {viewReport && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4 text-sm">
@@ -128,7 +134,7 @@ export default function Reports() {
             </div>
             {viewReport.summary && (
               <div>
-                <h3 className="font-semibold text-text mb-2">Report Summary</h3>
+                <h3 className="font-semibold text-text mb-2">Report Info</h3>
                 <div className="bg-surface-alt rounded-lg p-4 text-sm text-text-secondary leading-relaxed">
                   {viewReport.summary}
                 </div>

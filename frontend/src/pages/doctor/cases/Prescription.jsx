@@ -1,20 +1,25 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Pill, Plus, Trash2, Save, Printer, Search } from 'lucide-react'
-import { MOCK_PATIENTS } from '../../../lib/mockData'
+import { supabase } from '../../../lib/supabase'
+import { useAuthStore } from '../../../store/authStore'
 import { DRUG_DATABASE } from '../../../lib/constants'
 import toast from 'react-hot-toast'
 
 export default function Prescription() {
-  const [selectedPatient, setSelectedPatient] = useState('P001')
-  const [drugs, setDrugs] = useState([
-    { id: 1, name: 'Amoxicillin', dosage: '500mg', route: 'Oral', frequency: 'TDS', duration: '5 days', instructions: 'After food' },
-    { id: 2, name: 'Ibuprofen', dosage: '400mg', route: 'Oral', frequency: 'TDS', duration: '3 days', instructions: 'After food, SOS for pain' },
-    { id: 3, name: 'Metronidazole', dosage: '400mg', route: 'Oral', frequency: 'TDS', duration: '5 days', instructions: 'After food' },
-  ])
+  const { user } = useAuthStore()
+  const [patients, setPatients] = useState([])
+  const [selectedPatient, setSelectedPatient] = useState('')
+  const [drugs, setDrugs] = useState([])
   const [showNew, setShowNew] = useState(false)
   const [newDrug, setNewDrug] = useState({ name: '', dosage: '', route: 'Oral', frequency: '', duration: '', instructions: '' })
   const [drugSearch, setDrugSearch] = useState('')
-  const [notes, setNotes] = useState('Review after 5 days. If symptoms persist, contact immediately.')
+  const [notes, setNotes] = useState('')
+
+  useEffect(() => {
+    supabase.from('patients').select('id, name, uhid, allergies').order('name').then(({ data }) => {
+      setPatients(data || [])
+    })
+  }, [])
 
   const filteredDrugs = DRUG_DATABASE.filter(d => d.name.toLowerCase().includes(drugSearch.toLowerCase()))
 
@@ -25,17 +30,27 @@ export default function Prescription() {
 
   const handleAdd = () => {
     if (!newDrug.name || !newDrug.frequency) { toast.error('Fill drug name and frequency'); return }
-    setDrugs([...drugs, { ...newDrug, id: drugs.length + 1 }])
+    setDrugs([...drugs, { ...newDrug, id: Date.now() }])
     setNewDrug({ name: '', dosage: '', route: 'Oral', frequency: '', duration: '', instructions: '' })
     setShowNew(false)
   }
 
   const removeDrug = (id) => setDrugs(drugs.filter(d => d.id !== id))
 
-  const patient = MOCK_PATIENTS.find(p => p.id === selectedPatient)
+  const patient = patients.find(p => p.id === selectedPatient)
 
-  const handleSave = () => {
-    toast.success('Prescription saved successfully')
+  const handleSave = async () => {
+    if (!selectedPatient) { toast.error('Select a patient'); return }
+    if (drugs.length === 0) { toast.error('Add at least one medication'); return }
+    const { error } = await supabase.from('case_sheets').insert({
+      patient_id: selectedPatient,
+      sheet_type: 'prescription',
+      data: { drugs, notes },
+      status: 'draft',
+      submitted_by: user?.name || user?.email || '',
+    })
+    if (error) toast.error('Failed to save')
+    else toast.success('Prescription saved successfully')
   }
 
   return (
@@ -54,10 +69,12 @@ export default function Prescription() {
           <div className="flex-1">
             <label className="label">Select Patient</label>
             <select value={selectedPatient} onChange={e => setSelectedPatient(e.target.value)} className="input max-w-md">
-              {MOCK_PATIENTS.map(p => <option key={p.id} value={p.id}>{p.name} ({p.uhid})</option>)}
+              <option value="">Choose patient...</option>
+              {patients.map(p => <option key={p.id} value={p.id}>{p.name} ({p.uhid})</option>)}
             </select>
+            {patients.length === 0 && <p className="text-xs text-text-muted mt-1">No patients registered yet</p>}
           </div>
-          {patient?.allergies.length > 0 && (
+          {patient && (patient.allergies || []).length > 0 && (
             <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-2">
               <p className="text-xs font-medium text-red-700">Drug Allergies:</p>
               <div className="flex gap-1 mt-1">
@@ -74,40 +91,44 @@ export default function Prescription() {
           <h3 className="font-semibold text-text">Prescribed Medications</h3>
           <span className="text-sm text-text-secondary">{drugs.length} drug(s)</span>
         </div>
-        <div className="table-wrapper">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Drug Name</th>
-                <th>Dosage</th>
-                <th>Route</th>
-                <th>Frequency</th>
-                <th>Duration</th>
-                <th>Instructions</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {drugs.map((drug, idx) => (
-                <tr key={drug.id}>
-                  <td className="text-sm">{idx + 1}</td>
-                  <td className="text-sm font-medium">{drug.name}</td>
-                  <td className="text-sm">{drug.dosage}</td>
-                  <td className="text-sm">{drug.route}</td>
-                  <td className="text-sm">{drug.frequency}</td>
-                  <td className="text-sm">{drug.duration}</td>
-                  <td className="text-sm text-text-secondary">{drug.instructions}</td>
-                  <td>
-                    <button onClick={() => removeDrug(drug.id)} className="p-1 hover:bg-red-50 rounded text-text-muted hover:text-danger">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </td>
+        {drugs.length === 0 ? (
+          <div className="p-8 text-center text-text-muted text-sm">No medications added yet</div>
+        ) : (
+          <div className="table-wrapper">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Drug Name</th>
+                  <th>Dosage</th>
+                  <th>Route</th>
+                  <th>Frequency</th>
+                  <th>Duration</th>
+                  <th>Instructions</th>
+                  <th></th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {drugs.map((drug, idx) => (
+                  <tr key={drug.id}>
+                    <td className="text-sm">{idx + 1}</td>
+                    <td className="text-sm font-medium">{drug.name}</td>
+                    <td className="text-sm">{drug.dosage}</td>
+                    <td className="text-sm">{drug.route}</td>
+                    <td className="text-sm">{drug.frequency}</td>
+                    <td className="text-sm">{drug.duration}</td>
+                    <td className="text-sm text-text-secondary">{drug.instructions}</td>
+                    <td>
+                      <button onClick={() => removeDrug(drug.id)} className="p-1 hover:bg-red-50 rounded text-text-muted hover:text-danger">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Add Drug */}
@@ -181,7 +202,7 @@ export default function Prescription() {
       {/* Notes */}
       <div className="form-section">
         <h3 className="form-section-title">Prescription Notes</h3>
-        <textarea value={notes} onChange={e => setNotes(e.target.value)} className="input min-h-[60px]" />
+        <textarea value={notes} onChange={e => setNotes(e.target.value)} className="input min-h-[60px]" placeholder="e.g. Review after 5 days..." />
       </div>
 
       <div className="flex gap-3 justify-end">

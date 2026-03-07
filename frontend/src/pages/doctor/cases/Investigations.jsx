@@ -1,26 +1,50 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Plus, Trash2, Save, Microscope, Send } from 'lucide-react'
-import { MOCK_PATIENTS, MOCK_INVESTIGATIONS } from '../../../lib/mockData'
+import { supabase } from '../../../lib/supabase'
+import { useAuthStore } from '../../../store/authStore'
 import { INVESTIGATION_TYPES } from '../../../lib/constants'
 import toast from 'react-hot-toast'
 
 export default function Investigations() {
-  const [selectedPatient, setSelectedPatient] = useState('P001')
-  const [investigations, setInvestigations] = useState(MOCK_INVESTIGATIONS)
+  const { user } = useAuthStore()
+  const [patients, setPatients] = useState([])
+  const [selectedPatient, setSelectedPatient] = useState('')
+  const [investigations, setInvestigations] = useState([])
+  const [loading, setLoading] = useState(true)
   const [showNew, setShowNew] = useState(false)
   const [newInv, setNewInv] = useState({ type: '', tooth: '', indication: '', urgency: 'Routine' })
 
-  const handleAdd = () => {
+  useEffect(() => {
+    supabase.from('patients').select('id, name, uhid').order('name').then(({ data }) => {
+      setPatients(data || [])
+    })
+    loadInvestigations()
+  }, [])
+
+  const loadInvestigations = async () => {
+    setLoading(true)
+    const { data } = await supabase.from('investigations').select('*').order('created_at', { ascending: false })
+    setInvestigations(data || [])
+    setLoading(false)
+  }
+
+  const handleAdd = async () => {
     if (!newInv.type || !newInv.indication) { toast.error('Fill type and indication'); return }
-    const inv = {
-      id: `INV${String(investigations.length + 1).padStart(3, '0')}`,
-      patientId: selectedPatient,
-      patientName: MOCK_PATIENTS.find(p => p.id === selectedPatient)?.name || '',
-      ...newInv,
+    if (!selectedPatient) { toast.error('Select a patient first'); return }
+    const patientName = patients.find(p => p.id === selectedPatient)?.name || ''
+    const record = {
+      patient_id: selectedPatient,
+      patient_name: patientName,
+      type: newInv.type,
+      tooth: newInv.tooth,
+      indication: newInv.indication,
+      urgency: newInv.urgency,
       status: 'requested',
-      requestedBy: 'Dr. Diva Chaitava',
+      requested_by: user?.name || user?.email || '',
     }
-    setInvestigations([inv, ...investigations])
+    const { data, error } = await supabase.from('investigations').insert(record).select().single()
+    if (error) { toast.error('Failed to send request'); return }
+    setInvestigations([data, ...investigations])
     setNewInv({ type: '', tooth: '', indication: '', urgency: 'Routine' })
     setShowNew(false)
     toast.success('Investigation request sent to Radiology')
@@ -30,6 +54,10 @@ export default function Investigations() {
     const map = { requested: 'badge-pending', in_progress: 'badge-treatment', completed: 'badge-completed' }
     return <span className={`badge ${map[status] || 'badge-draft'}`}>{status}</span>
   }
+
+  const filtered = selectedPatient
+    ? investigations.filter(inv => inv.patient_id === selectedPatient)
+    : investigations
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -79,38 +107,39 @@ export default function Investigations() {
         </div>
       )}
 
-      {/* Patient */}
+      {/* Patient Filter */}
       <div className="card p-5">
         <label className="label">Filter by Patient</label>
         <select value={selectedPatient} onChange={e => setSelectedPatient(e.target.value)} className="input max-w-md">
           <option value="">All Patients</option>
-          {MOCK_PATIENTS.map(p => <option key={p.id} value={p.id}>{p.name} ({p.uhid})</option>)}
+          {patients.map(p => <option key={p.id} value={p.id}>{p.name} ({p.uhid})</option>)}
         </select>
       </div>
 
       {/* Investigations Table */}
       <div className="card">
-        <div className="table-wrapper">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Patient</th>
-                <th>Type</th>
-                <th>Tooth</th>
-                <th>Indication</th>
-                <th>Urgency</th>
-                <th>Status</th>
-                <th>Requested By</th>
-              </tr>
-            </thead>
-            <tbody>
-              {investigations
-                .filter(inv => !selectedPatient || inv.patientId === selectedPatient)
-                .map(inv => (
+        {loading ? (
+          <div className="p-8 text-center text-text-secondary">Loading...</div>
+        ) : filtered.length === 0 ? (
+          <div className="p-8 text-center text-text-secondary">No investigation requests yet</div>
+        ) : (
+          <div className="table-wrapper">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Patient</th>
+                  <th>Type</th>
+                  <th>Tooth</th>
+                  <th>Indication</th>
+                  <th>Urgency</th>
+                  <th>Status</th>
+                  <th>Requested By</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(inv => (
                   <tr key={inv.id}>
-                    <td className="text-sm font-mono">{inv.id}</td>
-                    <td className="text-sm font-medium">{inv.patientName}</td>
+                    <td className="text-sm font-medium">{inv.patient_name}</td>
                     <td><span className="badge badge-review">{inv.type}</span></td>
                     <td className="text-sm">{inv.tooth || '-'}</td>
                     <td className="text-sm max-w-[200px] truncate">{inv.indication}</td>
@@ -118,12 +147,13 @@ export default function Investigations() {
                       <span className={`badge ${inv.urgency === 'Urgent' ? 'badge-rejected' : 'badge-draft'}`}>{inv.urgency}</span>
                     </td>
                     <td>{statusBadge(inv.status)}</td>
-                    <td className="text-sm">{inv.requestedBy}</td>
+                    <td className="text-sm">{inv.requested_by}</td>
                   </tr>
                 ))}
-            </tbody>
-          </table>
-        </div>
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   )

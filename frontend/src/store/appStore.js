@@ -1,10 +1,9 @@
 import { create } from 'zustand'
-import { MOCK_NOTIFICATIONS } from '../lib/mockData'
 import { supabase } from '../lib/supabase'
 
 export const useAppStore = create((set, get) => ({
   sidebarOpen: true,
-  notifications: MOCK_NOTIFICATIONS,
+  notifications: [],
   searchQuery: '',
   realtimeConnected: false,
   _subscriptions: [],
@@ -13,21 +12,54 @@ export const useAppStore = create((set, get) => ({
 
   setSearchQuery: (q) => set({ searchQuery: q }),
 
-  markNotificationRead: (id) => {
+  loadNotifications: async (userId) => {
+    if (!userId) return
+    try {
+      const { data, error } = await supabase
+        .from('notifications')
+        .select('*')
+        .eq('patient_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(50)
+      if (error) throw error
+      set({ notifications: data || [] })
+    } catch (err) {
+      console.error('Failed to load notifications', err)
+    }
+  },
+
+  markNotificationRead: async (id) => {
     set(s => ({
       notifications: s.notifications.map(n =>
-        n.id === id ? { ...n, read: true } : n
+        n.id === id ? { ...n, is_read: true } : n
       ),
     }))
+    try {
+      await supabase.from('notifications').update({ is_read: true }).eq('id', id)
+    } catch (err) {
+      console.error('Failed to mark notification read', err)
+    }
+  },
+
+  markAllRead: async (userId) => {
+    if (!userId) return
+    set(s => ({
+      notifications: s.notifications.map(n => ({ ...n, is_read: true })),
+    }))
+    try {
+      await supabase.from('notifications').update({ is_read: true }).eq('patient_id', userId)
+    } catch (err) {
+      console.error('Failed to mark all notifications read', err)
+    }
   },
 
   addNotification: (notification) => {
     set(s => ({
-      notifications: [{ ...notification, id: `N${Date.now()}`, read: false }, ...s.notifications],
+      notifications: [{ ...notification, id: `N${Date.now()}`, is_read: false }, ...s.notifications],
     }))
   },
 
-  unreadCount: () => get().notifications.filter(n => !n.read).length,
+  unreadCount: () => get().notifications.filter(n => !n.is_read).length,
 
   /**
    * Subscribe to Supabase Realtime channels for live updates.
@@ -35,12 +67,13 @@ export const useAppStore = create((set, get) => ({
    */
   subscribeRealtime: (userId) => {
     const { _subscriptions } = get()
-    // Avoid duplicate subscriptions
     if (_subscriptions.length > 0) return
+
+    // Load initial notifications
+    get().loadNotifications(userId)
 
     const subs = []
 
-    // 1. Notifications channel
     const notifChannel = supabase
       .channel('notifications-live')
       .on(
@@ -49,18 +82,13 @@ export const useAppStore = create((set, get) => ({
           event: 'INSERT',
           schema: 'public',
           table: 'notifications',
-          filter: userId ? `user_id=eq.${userId}` : undefined,
+          filter: userId ? `patient_id=eq.${userId}` : undefined,
         },
         (payload) => {
           const n = payload.new
-          get().addNotification({
-            id: n.id,
-            title: n.title,
-            message: n.message || n.body,
-            type: n.type || 'info',
-            time: new Date(n.created_at).toLocaleTimeString(),
-            read: false,
-          })
+          set(s => ({
+            notifications: [n, ...s.notifications],
+          }))
         }
       )
       .subscribe((status) => {
@@ -81,6 +109,6 @@ export const useAppStore = create((set, get) => ({
     for (const sub of _subscriptions) {
       await supabase.removeChannel(sub)
     }
-    set({ _subscriptions: [], realtimeConnected: false })
+    set({ _subscriptions: [], realtimeConnected: false, notifications: [] })
   },
 }))

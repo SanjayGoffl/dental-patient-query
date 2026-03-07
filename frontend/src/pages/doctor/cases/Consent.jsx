@@ -1,37 +1,49 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { FileSignature, Check, AlertTriangle } from 'lucide-react'
-import { MOCK_PATIENTS } from '../../../lib/mockData'
+import { supabase } from '../../../lib/supabase'
 import toast from 'react-hot-toast'
 
-export default function Consent() {
-  const [selectedPatient, setSelectedPatient] = useState('P001')
-  const [consents, setConsents] = useState([
-    { id: 1, type: 'Treatment Consent', status: 'signed', date: '2026-02-14', signedBy: 'Ramesh Kumar' },
-    { id: 2, type: 'Anesthesia Consent', status: 'pending', date: null, signedBy: null },
-    { id: 3, type: 'Surgical Consent', status: 'not_required', date: null, signedBy: null },
-  ])
+const CONSENT_TYPES = [
+  'General Treatment Consent',
+  'Anesthesia Consent',
+  'Surgical Consent',
+  'Radiology Consent',
+  'Informed Consent for RCT',
+  'Extraction Consent',
+  'Prosthetic Consent',
+]
 
-  const consentTypes = [
-    'General Treatment Consent',
-    'Anesthesia Consent',
-    'Surgical Consent',
-    'Radiology Consent',
-    'Informed Consent for RCT',
-    'Extraction Consent',
-    'Prosthetic Consent',
-  ]
+const statusStyles = {
+  signed: { badge: 'badge-completed', label: 'Signed' },
+  pending: { badge: 'badge-pending', label: 'Pending' },
+  not_required: { badge: 'badge-draft', label: 'Not Required' },
+}
+
+export default function Consent() {
+  const [patients, setPatients] = useState([])
+  const [selectedPatient, setSelectedPatient] = useState('')
+  const [consents, setConsents] = useState(
+    CONSENT_TYPES.map((type, i) => ({ id: i + 1, type, status: 'pending', date: null, signedBy: null }))
+  )
+
+  useEffect(() => {
+    supabase.from('patients').select('id, name, uhid').order('name').then(({ data }) => {
+      setPatients(data || [])
+    })
+  }, [])
 
   const handleSign = (id) => {
+    const patientName = patients.find(p => p.id === selectedPatient)?.name || ''
     setConsents(prev => prev.map(c =>
-      c.id === id ? { ...c, status: 'signed', date: new Date().toISOString().split('T')[0], signedBy: 'Ramesh Kumar' } : c
+      c.id === id ? { ...c, status: 'signed', date: new Date().toISOString().split('T')[0], signedBy: patientName || 'Patient' } : c
     ))
     toast.success('Consent signed successfully')
   }
 
-  const statusStyles = {
-    signed: { badge: 'badge-completed', label: 'Signed' },
-    pending: { badge: 'badge-pending', label: 'Pending' },
-    not_required: { badge: 'badge-draft', label: 'Not Required' },
+  const handleNotRequired = (id) => {
+    setConsents(prev => prev.map(c =>
+      c.id === id ? { ...c, status: 'not_required' } : c
+    ))
   }
 
   return (
@@ -46,8 +58,10 @@ export default function Consent() {
       <div className="card p-5">
         <label className="label">Select Patient</label>
         <select value={selectedPatient} onChange={e => setSelectedPatient(e.target.value)} className="input max-w-md">
-          {MOCK_PATIENTS.map(p => <option key={p.id} value={p.id}>{p.name} ({p.uhid})</option>)}
+          <option value="">Choose patient...</option>
+          {patients.map(p => <option key={p.id} value={p.id}>{p.name} ({p.uhid})</option>)}
         </select>
+        {patients.length === 0 && <p className="text-xs text-text-muted mt-1">No patients registered yet</p>}
       </div>
 
       <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 flex items-start gap-3">
@@ -80,9 +94,14 @@ export default function Consent() {
                 <div className="flex items-center gap-3">
                   <span className={`badge ${style.badge}`}>{style.label}</span>
                   {consent.status === 'pending' && (
-                    <button onClick={() => handleSign(consent.id)} className="btn btn-primary btn-sm">
-                      <Check className="w-3.5 h-3.5" /> Mark Signed
-                    </button>
+                    <>
+                      <button onClick={() => handleSign(consent.id)} className="btn btn-primary btn-sm">
+                        <Check className="w-3.5 h-3.5" /> Mark Signed
+                      </button>
+                      <button onClick={() => handleNotRequired(consent.id)} className="btn btn-secondary btn-sm text-xs">
+                        Not Required
+                      </button>
+                    </>
                   )}
                 </div>
               </div>

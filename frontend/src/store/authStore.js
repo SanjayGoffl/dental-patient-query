@@ -1,7 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { MOCK_USERS } from '../lib/mockData'
-import { authService } from '../lib/api'
+import { supabase } from '../lib/supabase'
 
 export const useAuthStore = create(
   persist(
@@ -13,68 +12,97 @@ export const useAuthStore = create(
       login: async (email, password, role) => {
         set({ isLoading: true })
         try {
-          // Try real API first
-          const result = await authService.login(email, password, role)
-          const user = result.user
-          localStorage.setItem('token', result.access_token)
+          // If patient role, use Supabase Auth
+          if (role === 'patient') {
+            const { data, error } = await supabase.auth.signInWithPassword({
+              email,
+              password,
+            })
+            if (error) throw error
+            const { data: profile } = await supabase.from('patient_profiles').select('*').eq('id', data.user.id).single()
+            
+            const user = {
+              id: data.user.id,
+              email: data.user.email,
+              role: 'patient',
+              name: profile?.name || 'Patient',
+              ...profile,
+            }
+            set({ user, isAuthenticated: true, isLoading: false })
+            return user
+          }
+
+          // Non-patient roles: use Supabase Auth (staff accounts must exist in auth)
+          const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+          if (error) throw error
+          const user = {
+            id: data.user.id,
+            email: data.user.email,
+            role,
+            name: data.user.user_metadata?.name || email.split('@')[0],
+          }
           set({ user, isAuthenticated: true, isLoading: false })
           return user
         } catch (err) {
-          // Fallback to mock data for demo
-          console.warn('Backend login failed, using mock:', err.message)
-          await new Promise(r => setTimeout(r, 500))
-          const user = MOCK_USERS[role] || MOCK_USERS.junior_resident
-          set({ user, isAuthenticated: true, isLoading: false })
-          return user
+          set({ isLoading: false })
+          throw err
         }
       },
 
       loginAsPatient: async (email, password) => {
-        set({ isLoading: true })
-        try {
-          const result = await authService.login(email, password, 'patient')
-          const user = result.user
-          localStorage.setItem('token', result.access_token)
-          set({ user, isAuthenticated: true, isLoading: false })
-          return user
-        } catch (err) {
-          console.warn('Backend login failed, using mock:', err.message)
-          await new Promise(r => setTimeout(r, 500))
-          const user = MOCK_USERS.patient
-          set({ user, isAuthenticated: true, isLoading: false })
-          return user
-        }
+        const { login } = get()
+        return login(email, password, 'patient')
       },
 
-      register: async (data) => {
+      register: async (dataConfig) => {
         set({ isLoading: true })
         try {
-          const result = await authService.register(data)
-          if (result.access_token) {
-            localStorage.setItem('token', result.access_token)
+          const { email, password, firstName, lastName, phone, dob, gender } = dataConfig
+          const { data, error } = await supabase.auth.signUp({
+            email,
+            password,
+          })
+          if (error) throw error
+          
+          if (data?.user) {
+            // Check if profile exists; insert if not
+            const name = `${firstName || ''} ${lastName || ''}`.trim()
+            await supabase.from('patient_profiles').upsert({
+              id: data.user.id,
+              email,
+              name,
+              phone,
+              dob: dob || null,
+              gender,
+            })
+            
+            const user = {
+              id: data.user.id,
+              email: data.user.email,
+              role: 'patient',
+              name,
+              phone,
+              dob,
+              gender,
+            }
+            set({ user, isAuthenticated: true, isLoading: false })
+            return user
           }
-          set({ user: result.user, isAuthenticated: true, isLoading: false })
-          return result.user
         } catch (err) {
-          console.warn('Backend register failed, using mock:', err.message)
-          await new Promise(r => setTimeout(r, 500))
-          const user = { ...MOCK_USERS.patient, name: data.name, email: data.email }
-          set({ user, isAuthenticated: true, isLoading: false })
-          return user
+          set({ isLoading: false })
+          throw err
         }
       },
 
       switchRole: (role) => {
-        const user = MOCK_USERS[role]
-        if (user) set({ user })
+        const current = get().user
+        if (current) {
+          set({ user: { ...current, role } })
+        }
       },
 
       logout: async () => {
-        try {
-          await authService.logout()
-        } catch (err) {
-          // Ignore backend logout errors
-        }
+        await supabase.auth.signOut()
         set({ user: null, isAuthenticated: false })
         localStorage.removeItem('token')
       },
@@ -83,11 +111,13 @@ export const useAuthStore = create(
         const current = get().user
         if (!current) return
         try {
-          const updated = await authService.updateProfile(updates)
-          set({ user: { ...current, ...updated } })
-        } catch (err) {
-          // Fallback: update locally
+          if (current.role === 'patient') {
+            const { error } = await supabase.from('patient_profiles').update(updates).eq('id', current.id)
+            if (error) throw error
+          }
           set({ user: { ...current, ...updates } })
+        } catch (err) {
+          console.error("Profile update error", err)
         }
       },
     }),

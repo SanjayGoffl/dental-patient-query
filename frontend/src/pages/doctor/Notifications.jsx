@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react'
 import { Bell, Check, CheckCheck, Trash2, RefreshCw } from 'lucide-react'
-import { opsService } from '../../lib/api'
+import { supabase } from '../../lib/supabase'
+import { useAuthStore } from '../../store/authStore'
 
 export default function Notifications() {
+  const { user } = useAuthStore()
   const [notifications, setNotifications] = useState([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('all')
@@ -10,8 +12,11 @@ export default function Notifications() {
   const load = async () => {
     setLoading(true)
     try {
-      const res = await opsService.getNotifications()
-      setNotifications(res.data || [])
+      const { data } = await supabase
+        .from('staff_notifications')
+        .select('*')
+        .order('created_at', { ascending: false })
+      setNotifications(data || [])
     } finally {
       setLoading(false)
     }
@@ -20,21 +25,21 @@ export default function Notifications() {
   useEffect(() => { load() }, [])
 
   const filtered = filter === 'all' ? notifications :
-    filter === 'unread' ? notifications.filter(n => !n.read) :
+    filter === 'unread' ? notifications.filter(n => !n.is_read) :
     notifications.filter(n => n.type === filter)
 
   const markRead = async (id) => {
-    try { await opsService.markNotificationRead(id) } catch (_) {}
-    setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n))
+    await supabase.from('staff_notifications').update({ is_read: true }).eq('id', id)
+    setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n))
   }
 
   const markAllRead = async () => {
-    try { await opsService.markAllNotificationsRead() } catch (_) {}
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })))
+    await supabase.from('staff_notifications').update({ is_read: true }).eq('is_read', false)
+    setNotifications(prev => prev.map(n => ({ ...n, is_read: true })))
   }
 
   const deleteNotif = async (id) => {
-    try { await opsService.deleteNotification(id) } catch (_) {}
+    await supabase.from('staff_notifications').delete().eq('id', id)
     setNotifications(prev => prev.filter(n => n.id !== id))
   }
 
@@ -43,7 +48,7 @@ export default function Notifications() {
     return map[type] || map.info
   }
 
-  const unreadCount = notifications.filter(n => !n.read).length
+  const unreadCount = notifications.filter(n => !n.is_read).length
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -82,21 +87,21 @@ export default function Notifications() {
       {!loading && (
         <div className="space-y-2">
           {filtered.map(n => (
-            <div key={n.id} className={`card p-4 flex items-start gap-3 transition-colors ${!n.read && !n.is_read ? 'border-l-4 border-primary bg-primary/5' : ''}`}>
+            <div key={n.id} className={`card p-4 flex items-start gap-3 transition-colors ${!n.is_read ? 'border-l-4 border-primary bg-primary/5' : ''}`}>
               <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${typeIcon(n.type)}`}>
                 <Bell className="w-4 h-4" />
               </div>
               <div className="flex-1">
                 <div className="flex items-start justify-between">
                   <div>
-                    <p className={`text-sm ${!n.read && !n.is_read ? 'font-semibold text-text' : 'text-text'}`}>{n.title}</p>
-                    <p className="text-xs text-text-secondary mt-0.5">{n.message || n.body}</p>
+                    <p className={`text-sm ${!n.is_read ? 'font-semibold text-text' : 'text-text'}`}>{n.title}</p>
+                    <p className="text-xs text-text-secondary mt-0.5">{n.message}</p>
                   </div>
-                  <span className="text-[10px] text-text-muted shrink-0 ml-2">{n.time || n.created_at?.replace('T', ' ').slice(0, 16)}</span>
+                  <span className="text-[10px] text-text-muted shrink-0 ml-2">{n.created_at?.replace('T', ' ').slice(0, 16)}</span>
                 </div>
               </div>
               <div className="flex gap-1 shrink-0">
-                {(!n.read && !n.is_read) && (
+                {!n.is_read && (
                   <button onClick={() => markRead(n.id)} className="p-1.5 hover:bg-gray-100 rounded" title="Mark read">
                     <Check className="w-3.5 h-3.5 text-text-muted" />
                   </button>

@@ -1,19 +1,23 @@
 import { useState, useEffect } from 'react'
 import { Kanban, Clock, UserCheck, CheckCircle, ArrowRight, User, RefreshCw } from 'lucide-react'
-import { opsService } from '../../lib/api'
-import { MOCK_QUEUE } from '../../lib/mockData'
+import { supabase } from '../../lib/supabase'
 import toast from 'react-hot-toast'
 
 export default function Queue() {
-  const [queue, setQueue] = useState(MOCK_QUEUE)
+  const [queue, setQueue] = useState({ waiting: [], inConsultation: [], completed: [] })
   const [loading, setLoading] = useState(true)
 
   const load = async () => {
     setLoading(true)
     try {
       const today = new Date().toISOString().split('T')[0]
-      const res = await opsService.getQueue(today)
-      if (res) setQueue(res)
+      const { data } = await supabase.from('queue_entries').select('*').eq('queue_date', today).order('created_at')
+      const all = data || []
+      setQueue({
+        waiting: all.filter(e => e.status === 'waiting'),
+        inConsultation: all.filter(e => e.status === 'in_consultation'),
+        completed: all.filter(e => e.status === 'completed'),
+      })
     } finally {
       setLoading(false)
     }
@@ -22,28 +26,26 @@ export default function Queue() {
   useEffect(() => { load() }, [])
 
   const callNext = async () => {
-    if ((queue.waiting || []).length === 0) { toast.error('No patients waiting'); return }
+    if (queue.waiting.length === 0) { toast.error('No patients waiting'); return }
     const next = queue.waiting[0]
-    try {
-      await opsService.updateQueueEntry(next.id, { status: 'in_consultation' })
-    } catch (_) {}
+    const { error } = await supabase.from('queue_entries').update({ status: 'in_consultation' }).eq('id', next.id)
+    if (error) { toast.error('Failed to update queue'); return }
     setQueue(prev => ({
       ...prev,
       waiting: prev.waiting.slice(1),
-      inConsultation: [...(prev.inConsultation || []), { ...next, doctor: 'Current Doctor', duration: '0 min' }],
+      inConsultation: [...prev.inConsultation, { ...next, status: 'in_consultation' }],
     }))
     toast.success(`${next.name} called for consultation`)
   }
 
   const completeConsultation = async (id) => {
-    const patient = (queue.inConsultation || []).find(p => p.id === id)
-    try {
-      await opsService.updateQueueEntry(id, { status: 'completed' })
-    } catch (_) {}
+    const patient = queue.inConsultation.find(p => p.id === id)
+    const { error } = await supabase.from('queue_entries').update({ status: 'completed' }).eq('id', id)
+    if (error) { toast.error('Failed to update'); return }
     setQueue(prev => ({
       ...prev,
-      inConsultation: (prev.inConsultation || []).filter(p => p.id !== id),
-      completed: [patient, ...(prev.completed || [])],
+      inConsultation: prev.inConsultation.filter(p => p.id !== id),
+      completed: [{ ...patient, status: 'completed' }, ...prev.completed],
     }))
     toast.success('Consultation completed')
   }
@@ -62,9 +64,7 @@ export default function Queue() {
     </div>
   )
 
-  const waiting = queue.waiting || []
-  const inConsultation = queue.inConsultation || []
-  const completed = queue.completed || []
+  const { waiting, inConsultation, completed } = queue
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -109,9 +109,9 @@ export default function Queue() {
                 <div className="flex-1">
                   <div className="font-medium text-sm">{p.name}</div>
                   <div className="text-xs text-text-muted">{p.uhid} | Token: {p.token}</div>
-                  <div className="text-xs text-text-muted">{p.type} | Wait: {p.waitTime || p.wait_time}</div>
+                  <div className="text-xs text-text-muted">{p.queue_type} | Wait: {p.wait_time || '-'}</div>
                 </div>
-                {(p.urgency === 'Urgent' || p.priority === 'urgent') && <span className="badge badge-rejected">Urgent</span>}
+                {p.priority === 'urgent' && <span className="badge badge-rejected">Urgent</span>}
               </div>
             ))}
             {waiting.length === 0 && <p className="text-sm text-text-muted text-center py-4">No patients waiting</p>}
@@ -128,8 +128,7 @@ export default function Queue() {
                 </div>
                 <div className="flex-1">
                   <div className="font-medium text-sm">{p.name}</div>
-                  <div className="text-xs text-text-muted">{p.uhid} | {p.doctor}</div>
-                  <div className="text-xs text-text-muted">Duration: {p.duration}</div>
+                  <div className="text-xs text-text-muted">{p.uhid} | {p.doctor_name}</div>
                 </div>
                 <button onClick={() => completeConsultation(p.id)} className="btn btn-success btn-sm">Done</button>
               </div>
@@ -148,10 +147,11 @@ export default function Queue() {
                 </div>
                 <div className="flex-1">
                   <div className="font-medium text-sm">{p.name}</div>
-                  <div className="text-xs text-text-muted">{p.uhid} | {p.doctor || p.type}</div>
+                  <div className="text-xs text-text-muted">{p.uhid} | {p.doctor_name || p.queue_type}</div>
                 </div>
               </div>
             ))}
+            {completed.length === 0 && <p className="text-sm text-text-muted text-center py-4">None completed yet</p>}
           </div>
         </Section>
       </div>

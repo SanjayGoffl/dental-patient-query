@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, Plus, Eye, FileText, RefreshCw } from 'lucide-react'
-import { patientService } from '../../lib/api'
+import { supabase } from '../../lib/supabase'
 import { STATUS_LABELS } from '../../lib/constants'
 import StatusBadge from '../../components/shared/StatusBadge'
 
@@ -15,8 +15,8 @@ export default function Patients() {
   const load = async () => {
     setLoading(true)
     try {
-      const res = await patientService.list()
-      setPatients(res.data || res || [])
+      const { data } = await supabase.from('patients').select('*').order('created_at', { ascending: false })
+      setPatients(data || [])
     } finally {
       setLoading(false)
     }

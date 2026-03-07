@@ -1,8 +1,11 @@
 import { useState, useRef } from 'react'
 import { Upload as UploadIcon, X, FileText, Image, Check, AlertCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { useAuthStore } from '../../store/authStore'
+import { supabase } from '../../lib/supabase'
 
 export default function Upload() {
+  const { user } = useAuthStore()
   const [files, setFiles] = useState([])
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef(null)
@@ -30,16 +33,61 @@ export default function Upload() {
   const removeFile = (id) => setFiles(prev => prev.filter(f => f.id !== id))
 
   const handleUpload = async () => {
-    setUploading(true)
-    for (const f of files) {
-      f.status = 'uploading'
-      setFiles([...files])
-      await new Promise(r => setTimeout(r, 800))
-      f.status = 'done'
-      setFiles([...files])
+    if (!user) {
+      toast.error('You must be logged in')
+      return
     }
+
+    setUploading(true)
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i]
+      if (f.status === 'done') continue
+
+      try {
+        setFiles(prev => prev.map(p => p.id === f.id ? { ...p, status: 'uploading' } : p))
+
+        const fileExt = f.file.name.split('.').pop()
+        const fileName = `${user.id}-${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`
+        const filePath = `${user.id}/${fileName}`
+
+        const { error: uploadError, data } = await supabase.storage
+          .from('reports')
+          .upload(filePath, f.file, {
+            cacheControl: '3600',
+            upsert: false
+          })
+
+        if (uploadError) throw uploadError
+
+        const { data: publicUrlObj } = supabase.storage
+          .from('reports')
+          .getPublicUrl(filePath)
+
+        const { error: dbError } = await supabase.from('patient_reports').insert({
+          patient_id: user.id,
+          file_name: f.file.name,
+          file_url: publicUrlObj.publicUrl,
+          file_type: fileExt,
+          category: 'Report'
+        })
+
+        if (dbError) throw dbError
+
+        setFiles(prev => prev.map(p => p.id === f.id ? { ...p, status: 'done' } : p))
+      } catch (err) {
+        console.error(err)
+        toast.error(`Failed to upload ${f.file.name}`)
+        setFiles(prev => prev.map(p => p.id === f.id ? { ...p, status: 'error' } : p))
+      }
+    }
+
     setUploading(false)
-    toast.success('All files uploaded successfully!')
+    if (files.some(f => f.status === 'error')) {
+      toast.error('Some files failed to upload')
+    } else {
+      toast.success('All files uploaded successfully!')
+      setTimeout(() => setFiles([]), 2000)
+    }
   }
 
   const getIcon = (name) => {

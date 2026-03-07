@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react'
 import { Send, MessageSquare, Clock, CheckCircle, ArrowRight, RefreshCw } from 'lucide-react'
-import { aiService } from '../../lib/api'
+import { supabase } from '../../lib/supabase'
+import { useAuthStore } from '../../store/authStore'
 import toast from 'react-hot-toast'
 
 export default function AskDoctor() {
+  const { user } = useAuthStore()
   const [queries, setQueries] = useState([])
   const [loading, setLoading] = useState(true)
   const [newQuery, setNewQuery] = useState('')
@@ -11,39 +13,48 @@ export default function AskDoctor() {
   const [expanded, setExpanded] = useState(null)
 
   const load = async () => {
+    if (!user) return
     setLoading(true)
     try {
-      const res = await aiService.listQueries()
-      setQueries(res.data || [])
+      const { data, error } = await supabase
+        .from('patient_queries')
+        .select('*')
+        .eq('patient_id', user.id)
+        .order('created_at', { ascending: false })
+      if (error) throw error
+      if (data) setQueries(data)
+    } catch (err) {
+      console.error(err)
+      toast.error('Failed to load queries')
     } finally {
       setLoading(false)
     }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [user])
 
   const handleSubmit = async () => {
-    if (!newQuery.trim()) return
+    if (!newQuery.trim() || !user) return
     setSubmitting(true)
     try {
-      const result = await aiService.submitQuery(newQuery)
-      const newQ = {
-        id: result.id || `Q${Date.now()}`,
-        question: newQuery,
-        date: new Date().toISOString().split('T')[0],
-        status: result.status || 'pending',
-        assignedTo: result.current_level === 'junior_resident' ? 'Junior Resident' : 'AI Triage',
-        answer: result.answer || null,
-        answeredBy: result.answered_by_name || null,
-      }
-      setQueries(prev => [newQ, ...prev])
+      const { data, error } = await supabase
+        .from('patient_queries')
+        .insert([{
+          patient_id: user.id,
+          question: newQuery.trim(),
+          status: 'pending',
+          current_level: 'junior_resident'
+        }])
+        .select('*')
+        .single()
+
+      if (error) throw error
+
+      setQueries(prev => [data, ...prev])
       setNewQuery('')
-      if (result.answer) {
-        toast.success('Answered automatically by AI!')
-      } else {
-        toast.success('Query submitted! Routed to the appropriate doctor.')
-      }
-    } catch (_) {
+      toast.success('Query submitted! Routed to the appropriate doctor.')
+    } catch (err) {
+      console.error(err)
       toast.error('Failed to submit query. Please try again.')
     } finally {
       setSubmitting(false)
@@ -111,8 +122,8 @@ export default function AskDoctor() {
                     <div>
                       <p className="font-medium text-text text-sm">{q.question}</p>
                       <div className="flex items-center gap-3 mt-1 text-xs text-text-muted">
-                        <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {q.date || q.created_at?.split('T')[0]}</span>
-                        {(q.assignedTo || q.current_level) && <span>Assigned: {q.assignedTo || q.current_level}</span>}
+                        <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {q.created_at?.split('T')[0] || new Date().toISOString().split('T')[0]}</span>
+                        {q.current_level && <span>Assigned: {q.current_level.replace('_', ' ')}</span>}
                       </div>
                     </div>
                   </div>
@@ -127,7 +138,7 @@ export default function AskDoctor() {
                     <CheckCircle className="w-5 h-5 text-success shrink-0 mt-0.5" />
                     <div>
                       <p className="text-sm text-text leading-relaxed">{q.answer}</p>
-                      <p className="text-xs text-text-muted mt-2">Answered by: {q.answeredBy || q.answered_by_name}</p>
+                      <p className="text-xs text-text-muted mt-2">Answered by: {q.answered_by_name || 'Doctor'}</p>
                     </div>
                   </div>
                 </div>

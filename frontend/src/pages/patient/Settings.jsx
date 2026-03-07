@@ -1,22 +1,63 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Bell, Moon, Sun, Globe, Shield, Smartphone } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { supabase } from '../../lib/supabase'
+import { useAuthStore } from '../../store/authStore'
+
+const DEFAULTS = {
+  emailNotifications: true,
+  smsNotifications: false,
+  appointmentReminders: true,
+  reportReady: true,
+  darkMode: false,
+  language: 'en',
+  twoFactor: false,
+}
 
 export default function Settings() {
-  const [settings, setSettings] = useState({
-    emailNotifications: true,
-    smsNotifications: false,
-    appointmentReminders: true,
-    reportReady: true,
-    darkMode: false,
-    language: 'en',
-    twoFactor: false,
-  })
+  const { user } = useAuthStore()
+  const [settings, setSettings] = useState(DEFAULTS)
+  const [loading, setLoading] = useState(true)
 
-  const toggle = (key) => {
-    setSettings(prev => ({ ...prev, [key]: !prev[key] }))
-    toast.success('Setting updated')
+  useEffect(() => {
+    const load = async () => {
+      if (!user?.id) return
+      try {
+        const { data } = await supabase
+          .from('patient_profiles')
+          .select('settings')
+          .eq('id', user.id)
+          .single()
+        if (data?.settings) {
+          setSettings({ ...DEFAULTS, ...data.settings })
+        }
+      } catch (err) {
+        console.error('Failed to load settings', err)
+      } finally {
+        setLoading(false)
+      }
+    }
+    load()
+  }, [user?.id])
+
+  const saveSetting = async (key, value) => {
+    const updated = { ...settings, [key]: value }
+    setSettings(updated)
+    try {
+      if (user?.id) {
+        await supabase
+          .from('patient_profiles')
+          .update({ settings: updated })
+          .eq('id', user.id)
+      }
+      toast.success('Setting updated')
+    } catch (err) {
+      console.error('Failed to save setting', err)
+      toast.error('Failed to save setting')
+    }
   }
+
+  const toggle = (key) => saveSetting(key, !settings[key])
 
   const SettingRow = ({ icon: Icon, label, desc, settingKey }) => (
     <div className="flex items-center justify-between py-4">
@@ -31,11 +72,15 @@ export default function Settings() {
       </div>
       <button onClick={() => toggle(settingKey)}
         className={`w-11 h-6 rounded-full transition-colors relative ${settings[settingKey] ? 'bg-primary' : 'bg-gray-300'}`}>
-        <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${settings[settingKey] ? 'left-5.5 translate-x-0' : 'left-0.5'}`}
+        <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform`}
           style={{ left: settings[settingKey] ? '22px' : '2px' }} />
       </button>
     </div>
   )
+
+  if (loading) {
+    return <div className="card p-12 text-center text-text-secondary">Loading settings...</div>
+  }
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -77,7 +122,8 @@ export default function Settings() {
                 <p className="text-xs text-text-muted">Choose interface language</p>
               </div>
             </div>
-            <select value={settings.language} onChange={e => setSettings(p => ({...p, language: e.target.value}))}
+            <select value={settings.language}
+              onChange={e => saveSetting('language', e.target.value)}
               className="input w-auto">
               <option value="en">English</option>
               <option value="ta">Tamil</option>

@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { UserPlus, Save, ArrowRight } from 'lucide-react'
+import { UserPlus, Save } from 'lucide-react'
 import { DEPARTMENTS } from '../../lib/constants'
+import { supabase } from '../../lib/supabase'
 import toast from 'react-hot-toast'
 
 export default function Register() {
   const navigate = useNavigate()
+  const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
     firstName: '', lastName: '', dob: '', age: '', gender: '',
     phone: '', email: '', address: '', bloodGroup: '',
@@ -15,13 +17,39 @@ export default function Register() {
 
   const update = (field, val) => setForm(prev => ({ ...prev, [field]: val }))
 
-  const handleSubmit = (e) => {
+  const generateUHID = () => {
+    const year = new Date().getFullYear()
+    const rand = Math.floor(1000 + Math.random() * 9000)
+    return `UHID-${year}-${rand}`
+  }
+
+  const handleSubmit = async (e) => {
     e.preventDefault()
     if (!form.firstName || !form.phone || !form.gender) {
       toast.error('Please fill required fields')
       return
     }
-    toast.success('Patient registered successfully! UHID: UHID-2024-009')
+    setSaving(true)
+    const uhid = generateUHID()
+    const name = [form.firstName, form.lastName].filter(Boolean).join(' ')
+    const { error } = await supabase.from('patients').insert({
+      uhid,
+      name,
+      age: form.age ? parseInt(form.age) : null,
+      gender: form.gender,
+      phone: form.phone,
+      email: form.email || null,
+      chief_complaint: form.chiefComplaint || null,
+      status: 'waiting',
+      blood_group: form.bloodGroup || null,
+      allergies: [],
+    })
+    setSaving(false)
+    if (error) {
+      toast.error('Registration failed: ' + error.message)
+      return
+    }
+    toast.success(`Patient registered! UHID: ${uhid}`)
     navigate('/doctor/patients')
   }
 
@@ -52,7 +80,7 @@ export default function Register() {
               <input type="date" value={form.dob} onChange={e => update('dob', e.target.value)} className="input" />
             </div>
             <div>
-              <label className="label">Age *</label>
+              <label className="label">Age</label>
               <input type="number" value={form.age} onChange={e => update('age', e.target.value)} className="input" placeholder="Age" />
             </div>
             <div>
@@ -117,8 +145,15 @@ export default function Register() {
 
         <div className="flex gap-3 justify-end">
           <button type="button" onClick={() => navigate(-1)} className="btn btn-secondary">Cancel</button>
-          <button type="submit" className="btn btn-primary">
-            <Save className="w-4 h-4" /> Register Patient
+          <button type="submit" disabled={saving} className="btn btn-primary">
+            {saving ? (
+              <span className="flex items-center gap-2">
+                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                Registering...
+              </span>
+            ) : (
+              <><Save className="w-4 h-4" /> Register Patient</>
+            )}
           </button>
         </div>
       </form>

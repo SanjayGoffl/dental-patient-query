@@ -1,19 +1,28 @@
-import { useState } from 'react'
-import { Save, Plus, Trash2, Mic } from 'lucide-react'
-import { MOCK_PATIENTS } from '../../../lib/mockData'
+import { useState, useEffect } from 'react'
+import { Save } from 'lucide-react'
+import { supabase } from '../../../lib/supabase'
+import { useAuthStore } from '../../../store/authStore'
 import toast from 'react-hot-toast'
 
 export default function CaseHistory() {
-  const [selectedPatient, setSelectedPatient] = useState('P001')
+  const { user } = useAuthStore()
+  const [patients, setPatients] = useState([])
+  const [selectedPatient, setSelectedPatient] = useState('')
   const [form, setForm] = useState({
-    chiefComplaint: 'Pain in lower right molar region since 1 week',
-    historyOfPresentIllness: 'Patient reports intermittent throbbing pain in the lower right posterior region for the past 7 days. Pain increases with hot and cold stimuli. Mild swelling noted. Patient has been taking OTC painkillers (Paracetamol 500mg) with temporary relief.',
-    pastDentalHistory: 'Root canal treatment done on #25 two years ago. Extraction of #28 one year ago. Regular dental checkups every 6 months.',
-    pastMedicalHistory: 'Hypertension - on Amlodipine 5mg daily. No history of diabetes, cardiac disease, or bleeding disorders.',
-    familyHistory: 'Father - Diabetic. Mother - Hypertensive. No hereditary dental conditions reported.',
+    chiefComplaint: '',
+    historyOfPresentIllness: '',
+    pastDentalHistory: '',
+    pastMedicalHistory: '',
+    familyHistory: '',
     personalHistory: '',
     habits: [],
   })
+
+  useEffect(() => {
+    supabase.from('patients').select('id, name, uhid, age, gender, blood_group, allergies').order('name').then(({ data }) => {
+      setPatients(data || [])
+    })
+  }, [])
 
   const update = (field, val) => setForm(prev => ({ ...prev, [field]: val }))
 
@@ -26,11 +35,20 @@ export default function CaseHistory() {
     }))
   }
 
-  const handleSave = (asDraft = true) => {
-    toast.success(asDraft ? 'Case history saved as draft' : 'Case history submitted for review')
+  const handleSave = async (asDraft = true) => {
+    if (!selectedPatient) { toast.error('Select a patient'); return }
+    const { error } = await supabase.from('case_sheets').insert({
+      patient_id: selectedPatient,
+      sheet_type: 'case_history',
+      data: form,
+      status: asDraft ? 'draft' : 'submitted',
+      submitted_by: user?.name || user?.email || '',
+    })
+    if (error) toast.error('Failed to save')
+    else toast.success(asDraft ? 'Case history saved as draft' : 'Case history submitted for review')
   }
 
-  const patient = MOCK_PATIENTS.find(p => p.id === selectedPatient)
+  const patient = patients.find(p => p.id === selectedPatient)
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -47,14 +65,16 @@ export default function CaseHistory() {
           <div className="flex-1">
             <label className="label">Select Patient</label>
             <select value={selectedPatient} onChange={e => setSelectedPatient(e.target.value)} className="input max-w-md">
-              {MOCK_PATIENTS.map(p => <option key={p.id} value={p.id}>{p.name} ({p.uhid})</option>)}
+              <option value="">Choose patient...</option>
+              {patients.map(p => <option key={p.id} value={p.id}>{p.name} ({p.uhid})</option>)}
             </select>
+            {patients.length === 0 && <p className="text-xs text-text-muted mt-1">No patients registered yet</p>}
           </div>
           {patient && (
             <div className="text-right">
               <div className="text-sm font-medium text-text">{patient.name}</div>
-              <div className="text-xs text-text-muted">{patient.age}/{patient.gender} | {patient.bloodGroup}</div>
-              {patient.allergies.length > 0 && (
+              <div className="text-xs text-text-muted">{patient.age}/{patient.gender} | {patient.blood_group}</div>
+              {(patient.allergies || []).length > 0 && (
                 <div className="flex gap-1 justify-end mt-1">
                   {patient.allergies.map(a => <span key={a} className="badge bg-red-100 text-red-700 text-[10px]">{a}</span>)}
                 </div>
@@ -67,10 +87,8 @@ export default function CaseHistory() {
       {/* Chief Complaint */}
       <div className="form-section">
         <h3 className="form-section-title">Chief Complaint</h3>
-        <div className="relative">
-          <textarea value={form.chiefComplaint} onChange={e => update('chiefComplaint', e.target.value)}
-            className="input min-h-[80px]" placeholder="Patient's main complaint in their own words..." />
-        </div>
+        <textarea value={form.chiefComplaint} onChange={e => update('chiefComplaint', e.target.value)}
+          className="input min-h-[80px]" placeholder="Patient's main complaint in their own words..." />
       </div>
 
       {/* History of Present Illness */}

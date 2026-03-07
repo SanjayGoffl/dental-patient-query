@@ -10,7 +10,6 @@ import {
 import { useAuthStore } from '../store/authStore'
 import { useAppStore } from '../store/appStore'
 import { ROLE_LABELS, ROLES } from '../lib/constants'
-import { MOCK_USERS } from '../lib/mockData'
 
 const SIDEBAR_MENUS = {
   junior_resident: [
@@ -156,7 +155,7 @@ export default function DoctorLayout() {
 
   const role = user?.role || 'junior_resident'
   const menuItems = SIDEBAR_MENUS[role] || SIDEBAR_MENUS.junior_resident
-  const unreadCount = notifications.filter(n => !n.read).length
+  const unreadCount = notifications.filter(n => !n.is_read).length
 
   const handleLogout = () => {
     logout()
@@ -282,18 +281,16 @@ export default function DoctorLayout() {
             {roleDropdownOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setRoleDropdownOpen(false)} />
-                <div className="absolute right-0 top-full mt-1 w-56 bg-white rounded-xl shadow-xl border border-border z-50 py-1 animate-fade-in">
-                  {Object.entries(MOCK_USERS).filter(([k]) => k !== 'patient').map(([key, u]) => (
+                <div className="absolute right-0 top-full mt-1 w-52 bg-white rounded-xl shadow-xl border border-border z-50 py-1 animate-fade-in">
+                  <div className="px-4 py-2 text-[10px] font-semibold uppercase tracking-widest text-text-muted">Switch Role (Demo)</div>
+                  {Object.entries(ROLE_LABELS).filter(([k]) => k !== 'patient').map(([key, label]) => (
                     <button
                       key={key}
                       onClick={() => handleSwitchRole(key)}
                       className={`w-full text-left px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2 ${role === key ? 'bg-primary/5 text-primary font-medium' : ''}`}
                     >
-                      <span className="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center text-[10px] font-bold">{u.name.split(' ').map(n=>n[0]).join('').slice(0,2)}</span>
-                      <div>
-                        <div>{u.name}</div>
-                        <div className="text-[10px] text-text-muted">{ROLE_LABELS[key]}</div>
-                      </div>
+                      <span className="w-5 h-5 rounded-full bg-gray-100 flex items-center justify-center text-[9px] font-bold">{label.slice(0,2).toUpperCase()}</span>
+                      <span>{label}</span>
                     </button>
                   ))}
                   <div className="border-t border-border mt-1 pt-1">

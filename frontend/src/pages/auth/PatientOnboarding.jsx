@@ -2,12 +2,16 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, ArrowLeft, Check, AlertTriangle, Droplets, Heart } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { supabase } from '../../lib/supabase'
+import { useAuthStore } from '../../store/authStore'
 
 const STEPS = ['Medical History', 'Allergies & Conditions', 'Emergency Contact']
 
 export default function PatientOnboarding() {
   const navigate = useNavigate()
+  const { user, updateProfile } = useAuthStore()
   const [step, setStep] = useState(0)
+  const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
     bloodGroup: '', existingConditions: [], currentMeds: '',
     allergies: [], allergyOther: '',
@@ -35,9 +39,50 @@ export default function PatientOnboarding() {
     }))
   }
 
-  const handleFinish = () => {
-    toast.success('Profile setup complete!')
-    navigate('/patient')
+  const handleFinish = async () => {
+    if (!user?.id) {
+      toast.error('Not logged in')
+      return
+    }
+    setSaving(true)
+    try {
+      const medicalHistory = JSON.stringify({
+        bloodGroup: form.bloodGroup,
+        existingConditions: form.existingConditions,
+        currentMeds: form.currentMeds,
+        allergies: [...form.allergies, form.allergyOther].filter(Boolean),
+        smokingHabit: form.smokingHabit,
+        alcoholHabit: form.alcoholHabit,
+        pregnancyStatus: form.pregnancyStatus,
+      })
+      const emergencyContact = JSON.stringify({
+        name: form.emergencyName,
+        phone: form.emergencyPhone,
+        relation: form.emergencyRelation,
+      })
+
+      const { error } = await supabase.from('patient_profiles').upsert({
+        id: user.id,
+        blood_group: form.bloodGroup || null,
+        medical_history: medicalHistory,
+        emergency_contact: emergencyContact,
+      })
+      if (error) throw error
+
+      await updateProfile({
+        blood_group: form.bloodGroup || null,
+        medical_history: medicalHistory,
+        emergency_contact: emergencyContact,
+      })
+
+      toast.success('Profile setup complete!')
+      navigate('/patient')
+    } catch (err) {
+      console.error(err)
+      toast.error('Failed to save profile. Please try again.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const conditions = ['Diabetes', 'Hypertension', 'Heart Disease', 'Asthma', 'Thyroid Disorder', 'Hepatitis', 'HIV', 'Epilepsy', 'Bleeding Disorder']
@@ -211,8 +256,8 @@ export default function PatientOnboarding() {
                 Next <ArrowRight className="w-4 h-4" />
               </button>
             ) : (
-              <button onClick={handleFinish} className="btn btn-success">
-                <Check className="w-4 h-4" /> Complete Setup
+              <button onClick={handleFinish} disabled={saving} className="btn btn-success">
+                <Check className="w-4 h-4" /> {saving ? 'Saving...' : 'Complete Setup'}
               </button>
             )}
           </div>

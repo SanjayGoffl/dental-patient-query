@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
-import { patientService, opsService, analyticsService } from '../../lib/api'
-import { MOCK_QUEUE } from '../../lib/mockData'
+import { supabase } from '../../lib/supabase'
 import { ROLE_LABELS } from '../../lib/constants'
 import { Users, Calendar, ClipboardCheck, Clock, TrendingUp, AlertCircle, ArrowRight, Activity, Kanban, FileText } from 'lucide-react'
 import KPICard from '../../components/shared/KPICard'
@@ -15,72 +14,77 @@ export default function Dashboard() {
   const [appointments, setAppointments] = useState([])
   const [recentPatients, setRecentPatients] = useState([])
   const [approvals, setApprovals] = useState([])
-  const [queue, setQueue] = useState(MOCK_QUEUE)
-  const [analyticsKpis, setAnalyticsKpis] = useState(null)
+  const [queue, setQueue] = useState({ waiting: [], inConsultation: [], completed: [] })
 
   useEffect(() => {
     const load = async () => {
-      const [apptRes, patRes, approvalRes, queueRes, analyticsRes] = await Promise.all([
-        opsService.listAppointments({ limit: 4 }),
-        patientService.list({ limit: 5 }),
-        opsService.listApprovals(),
-        opsService.getQueue(),
-        analyticsService.getDashboard(),
+      const today = new Date().toISOString().split('T')[0]
+
+      const [apptRes, patRes, approvalRes, waitingRes, inConsRes, completedRes] = await Promise.all([
+        supabase.from('staff_appointments').select('*').eq('appointment_date', today).order('appointment_time').limit(4),
+        supabase.from('patients').select('*').order('created_at', { ascending: false }).limit(5),
+        supabase.from('approval_queue').select('*').eq('status', 'pending').order('created_at', { ascending: false }).limit(4),
+        supabase.from('queue_entries').select('*').eq('status', 'waiting').eq('queue_date', today).order('created_at'),
+        supabase.from('queue_entries').select('*').eq('status', 'in_consultation').eq('queue_date', today),
+        supabase.from('queue_entries').select('*').eq('status', 'completed').eq('queue_date', today),
       ])
-      setAppointments((apptRes.data || []).slice(0, 4))
-      setRecentPatients((patRes.data || []).slice(0, 5))
-      setApprovals((approvalRes.data || []).slice(0, 4))
-      if (queueRes) setQueue(queueRes)
-      if (analyticsRes) setAnalyticsKpis(analyticsRes.kpis)
+
+      setAppointments(apptRes.data || [])
+      setRecentPatients(patRes.data || [])
+      setApprovals(approvalRes.data || [])
+      setQueue({
+        waiting: waitingRes.data || [],
+        inConsultation: inConsRes.data || [],
+        completed: completedRes.data || [],
+      })
     }
     load()
   }, [])
 
-  // Role-specific KPI configurations
   const buildKpis = () => {
-    const q = queue || MOCK_QUEUE
+    const q = queue
     const kpis_by_role = {
       junior_resident: [
-        { label: 'My Patients', value: String(recentPatients.length || 6), change: 'Assigned to me', icon: Users, color: 'text-primary', bg: 'bg-primary/10', trend: 'up' },
-        { label: 'Cases in Draft', value: '2', change: 'Needs completion', icon: FileText, color: 'text-warning', bg: 'bg-warning/10' },
-        { label: 'Today\'s Appointments', value: String(appointments.length || 4), change: 'Today', icon: Calendar, color: 'text-success', bg: 'bg-success/10', trend: 'up' },
-        { label: 'Pending Reviews', value: String(approvals.length || 3), change: 'From Sr. Resident', icon: ClipboardCheck, color: 'text-accent', bg: 'bg-accent/10' },
+        { label: 'My Patients', value: String(recentPatients.length), change: 'Assigned to me', icon: Users, color: 'text-primary', bg: 'bg-primary/10', trend: 'up' },
+        { label: 'Today\'s Appointments', value: String(appointments.length), change: 'Today', icon: Calendar, color: 'text-success', bg: 'bg-success/10', trend: 'up' },
+        { label: 'Pending Reviews', value: String(approvals.length), change: 'From Sr. Resident', icon: ClipboardCheck, color: 'text-accent', bg: 'bg-accent/10' },
+        { label: 'In Queue', value: String(q.waiting.length), change: 'Waiting', icon: Kanban, color: 'text-warning', bg: 'bg-warning/10' },
       ],
       senior_resident: [
-        { label: 'Pending Approvals', value: String(approvals.length || 4), change: 'Requires action', icon: ClipboardCheck, color: 'text-warning', bg: 'bg-warning/10', trend: 'up' },
-        { label: 'Cases Under Review', value: '6', change: '+2 today', icon: FileText, color: 'text-primary', bg: 'bg-primary/10' },
-        { label: 'Junior Residents', value: '3', change: 'Active', icon: Users, color: 'text-success', bg: 'bg-success/10' },
-        { label: 'Completed Today', value: '5', change: '+3 vs yesterday', icon: Activity, color: 'text-accent', bg: 'bg-accent/10', trend: 'up' },
+        { label: 'Pending Approvals', value: String(approvals.length), change: 'Requires action', icon: ClipboardCheck, color: 'text-warning', bg: 'bg-warning/10', trend: 'up' },
+        { label: 'Total Patients', value: String(recentPatients.length), change: 'Recent', icon: FileText, color: 'text-primary', bg: 'bg-primary/10' },
+        { label: 'Today\'s Schedule', value: String(appointments.length), change: 'Appointments', icon: Calendar, color: 'text-success', bg: 'bg-success/10' },
+        { label: 'Completed Today', value: String(q.completed.length), change: 'Finished', icon: Activity, color: 'text-accent', bg: 'bg-accent/10', trend: 'up' },
       ],
       asst_professor: [
-        { label: 'Approvals Queue', value: String(approvals.length || 4), change: '1 urgent', icon: ClipboardCheck, color: 'text-danger', bg: 'bg-danger/10', trend: 'up' },
-        { label: 'Total Patients', value: String(analyticsKpis?.total_patients || 24), change: 'This month', icon: FileText, color: 'text-primary', bg: 'bg-primary/10' },
-        { label: 'Active Cases', value: String(analyticsKpis?.active_cases || 8), change: 'Active', icon: Activity, color: 'text-success', bg: 'bg-success/10' },
-        { label: 'Appointments', value: String(analyticsKpis?.today_appointments || 12), change: 'Today', icon: Calendar, color: 'text-accent', bg: 'bg-accent/10' },
+        { label: 'Approvals Queue', value: String(approvals.length), change: 'Pending review', icon: ClipboardCheck, color: 'text-danger', bg: 'bg-danger/10', trend: 'up' },
+        { label: 'Total Patients', value: String(recentPatients.length), change: 'Recent', icon: FileText, color: 'text-primary', bg: 'bg-primary/10' },
+        { label: 'Appointments', value: String(appointments.length), change: 'Today', icon: Calendar, color: 'text-accent', bg: 'bg-accent/10' },
+        { label: 'In Consultation', value: String(q.inConsultation.length), change: 'Active now', icon: Activity, color: 'text-success', bg: 'bg-success/10' },
       ],
       hod: [
-        { label: 'Dept. Cases', value: String(analyticsKpis?.total_patients || 48), change: 'This month', icon: Users, color: 'text-primary', bg: 'bg-primary/10', trend: 'up' },
-        { label: 'Critical Approvals', value: String(analyticsKpis?.pending_approvals || 2), change: 'Needs attention', icon: AlertCircle, color: 'text-danger', bg: 'bg-danger/10' },
-        { label: 'Staff Active', value: '12', change: 'On duty', icon: Users, color: 'text-success', bg: 'bg-success/10' },
-        { label: 'Monthly Completion', value: '89%', change: '+4% vs last month', icon: TrendingUp, color: 'text-accent', bg: 'bg-accent/10', trend: 'up' },
+        { label: 'Dept. Patients', value: String(recentPatients.length), change: 'Recent', icon: Users, color: 'text-primary', bg: 'bg-primary/10', trend: 'up' },
+        { label: 'Critical Approvals', value: String(approvals.length), change: 'Needs attention', icon: AlertCircle, color: 'text-danger', bg: 'bg-danger/10' },
+        { label: 'Today\'s Queue', value: String(q.waiting.length + q.inConsultation.length), change: 'Active', icon: Kanban, color: 'text-warning', bg: 'bg-warning/10' },
+        { label: 'Completed Today', value: String(q.completed.length), change: 'Finished', icon: TrendingUp, color: 'text-accent', bg: 'bg-accent/10', trend: 'up' },
       ],
       op_incharge: [
-        { label: 'In Queue', value: String((q.waiting || []).length), change: 'Waiting', icon: Kanban, color: 'text-warning', bg: 'bg-warning/10' },
-        { label: 'In Consultation', value: String((q.inConsultation || []).length), change: 'Active', icon: Activity, color: 'text-success', bg: 'bg-success/10' },
-        { label: 'Completed Today', value: String((q.completed || []).length), change: 'Finished', icon: ClipboardCheck, color: 'text-primary', bg: 'bg-primary/10' },
-        { label: 'Avg Wait Time', value: '18m', change: '-3m vs avg', icon: Clock, color: 'text-accent', bg: 'bg-accent/10', trend: 'up' },
+        { label: 'In Queue', value: String(q.waiting.length), change: 'Waiting', icon: Kanban, color: 'text-warning', bg: 'bg-warning/10' },
+        { label: 'In Consultation', value: String(q.inConsultation.length), change: 'Active', icon: Activity, color: 'text-success', bg: 'bg-success/10' },
+        { label: 'Completed Today', value: String(q.completed.length), change: 'Finished', icon: ClipboardCheck, color: 'text-primary', bg: 'bg-primary/10' },
+        { label: 'Today\'s Appointments', value: String(appointments.length), change: 'Scheduled', icon: Calendar, color: 'text-accent', bg: 'bg-accent/10' },
       ],
       reception: [
-        { label: 'Registrations Today', value: '5', change: '+2 walk-in', icon: Users, color: 'text-primary', bg: 'bg-primary/10', trend: 'up' },
-        { label: 'Appointments Today', value: String(analyticsKpis?.today_appointments || 12), change: '3 remaining', icon: Calendar, color: 'text-success', bg: 'bg-success/10' },
-        { label: 'Queue Length', value: String((q.waiting || []).length), change: 'Waiting', icon: Kanban, color: 'text-warning', bg: 'bg-warning/10' },
-        { label: 'Completed', value: String((q.completed || []).length), change: 'Today', icon: ClipboardCheck, color: 'text-accent', bg: 'bg-accent/10' },
+        { label: 'Today\'s Appointments', value: String(appointments.length), change: 'Scheduled', icon: Calendar, color: 'text-success', bg: 'bg-success/10' },
+        { label: 'Queue Length', value: String(q.waiting.length), change: 'Waiting', icon: Kanban, color: 'text-warning', bg: 'bg-warning/10' },
+        { label: 'Completed', value: String(q.completed.length), change: 'Today', icon: ClipboardCheck, color: 'text-accent', bg: 'bg-accent/10' },
+        { label: 'Total Patients', value: String(recentPatients.length), change: 'In system', icon: Users, color: 'text-primary', bg: 'bg-primary/10' },
       ],
       radiology: [
-        { label: 'Pending Requests', value: '3', change: '1 urgent', icon: FileText, color: 'text-danger', bg: 'bg-danger/10', trend: 'up' },
-        { label: 'In Progress', value: '1', change: 'OPG scan', icon: Activity, color: 'text-warning', bg: 'bg-warning/10' },
-        { label: 'Completed Today', value: '5', change: '+2 vs avg', icon: ClipboardCheck, color: 'text-success', bg: 'bg-success/10', trend: 'up' },
-        { label: 'Reports Delivered', value: '4', change: 'To doctors', icon: FileText, color: 'text-primary', bg: 'bg-primary/10' },
+        { label: 'Pending Requests', value: String(approvals.length), change: 'To process', icon: FileText, color: 'text-danger', bg: 'bg-danger/10', trend: 'up' },
+        { label: 'In Consultation', value: String(q.inConsultation.length), change: 'Active', icon: Activity, color: 'text-warning', bg: 'bg-warning/10' },
+        { label: 'Completed Today', value: String(q.completed.length), change: 'Done', icon: ClipboardCheck, color: 'text-success', bg: 'bg-success/10', trend: 'up' },
+        { label: 'Today\'s Schedule', value: String(appointments.length), change: 'Appointments', icon: Calendar, color: 'text-primary', bg: 'bg-primary/10' },
       ],
     }
     return kpis_by_role[role] || kpis_by_role.junior_resident
@@ -121,8 +125,8 @@ export default function Dashboard() {
                   <Clock className="w-4 h-4 text-primary" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="font-medium text-sm text-text truncate">{apt.patientName || apt.patient_name}</div>
-                  <div className="text-xs text-text-secondary">{apt.time} - {apt.type}</div>
+                  <div className="font-medium text-sm text-text truncate">{apt.patient_name}</div>
+                  <div className="text-xs text-text-secondary">{apt.appointment_time} - {apt.appointment_type}</div>
                 </div>
                 <span className={`badge ${apt.status === 'in_progress' ? 'badge-treatment' : 'badge-pending'}`}>
                   {apt.status === 'in_progress' ? 'Active' : 'Waiting'}
@@ -143,7 +147,7 @@ export default function Dashboard() {
             </button>
           </div>
           <div className="card-body space-y-2">
-            {recentPatients.map(patient => (
+            {recentPatients.length > 0 ? recentPatients.map(patient => (
               <div key={patient.id} onClick={() => navigate(`/doctor/patients/${patient.id}`)}
                 className="flex items-center gap-3 p-3 rounded-lg hover:bg-surface-alt transition-colors cursor-pointer">
                 <div className="w-10 h-10 bg-sky-100 rounded-full flex items-center justify-center text-xs font-bold text-sky-700">
@@ -151,13 +155,15 @@ export default function Dashboard() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="font-medium text-sm text-text truncate">{patient.name}</div>
-                  <div className="text-xs text-text-secondary">{patient.uhid} - {patient.chiefComplaint || patient.chief_complaint}</div>
+                  <div className="text-xs text-text-secondary">{patient.uhid} - {patient.chief_complaint}</div>
                 </div>
                 <span className={`badge badge-${patient.status}`}>
                   {patient.status}
                 </span>
               </div>
-            ))}
+            )) : (
+              <p className="text-sm text-text-muted py-4 text-center">No recent patients</p>
+            )}
           </div>
         </div>
       </div>
@@ -181,7 +187,7 @@ export default function Dashboard() {
                     <th>Patient</th>
                     <th>Type</th>
                     <th>Submitted By</th>
-                    <th>Urgency</th>
+                    <th>Priority</th>
                     <th>Action</th>
                   </tr>
                 </thead>
@@ -189,14 +195,14 @@ export default function Dashboard() {
                   {approvals.map(a => (
                     <tr key={a.id}>
                       <td>
-                        <div className="font-medium text-sm">{a.patient || a.patient_name}</div>
+                        <div className="font-medium text-sm">{a.patient_name}</div>
                         <div className="text-xs text-text-muted">{a.uhid}</div>
                       </td>
-                      <td><span className="badge badge-review">{a.type || a.approval_type}</span></td>
-                      <td className="text-sm">{a.submittedBy || a.submitted_by_name}</td>
+                      <td><span className="badge badge-review">{a.approval_type}</span></td>
+                      <td className="text-sm">{a.submitted_by_name}</td>
                       <td>
-                        <span className={`badge ${(a.urgency || a.priority) === 'urgent' ? 'badge-rejected' : 'badge-draft'}`}>
-                          {a.urgency || a.priority || 'Normal'}
+                        <span className={`badge ${a.priority === 'urgent' ? 'badge-rejected' : 'badge-draft'}`}>
+                          {a.priority || 'Routine'}
                         </span>
                       </td>
                       <td>

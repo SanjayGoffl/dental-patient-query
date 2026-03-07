@@ -20,6 +20,7 @@ import AIAssistant from './pages/patient/AIAssistant'
 import AskDoctor from './pages/patient/AskDoctor'
 import PatientProfile from './pages/patient/Profile'
 import PatientSettings from './pages/patient/Settings'
+import PatientNotifications from './pages/patient/Notifications'
 
 // Doctor Pages
 import DoctorDashboard from './pages/doctor/Dashboard'
@@ -73,6 +74,7 @@ export default function App() {
         <Route path="ask-doctor" element={<AskDoctor />} />
         <Route path="profile" element={<PatientProfile />} />
         <Route path="settings" element={<PatientSettings />} />
+        <Route path="notifications" element={<PatientNotifications />} />
       </Route>
 
       {/* Doctor/Staff Portal */}

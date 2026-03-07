@@ -20,6 +20,7 @@ const PATIENT_MENU = [
   { id: '/patient/ask-doctor', label: 'Ask Doctor', icon: MessageSquare },
   { section: '' },
   { id: '/patient/profile', label: 'Profile', icon: User },
+  { id: '/patient/notifications', label: 'Notifications', icon: Bell },
   { id: '/patient/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -34,7 +35,7 @@ export default function PatientLayout() {
     return () => { unsubscribeRealtime() }
   }, [user?.id])
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const unreadCount = notifications.filter(n => !n.read).length
+  const unreadCount = notifications.filter(n => !n.is_read).length
 
   const handleLogout = () => {
     logout()
@@ -111,7 +112,7 @@ export default function PatientLayout() {
           </button>
           <h1 className="text-lg font-semibold text-text">Patient Portal</h1>
           <div className="flex-1" />
-          <button className="relative p-2 rounded-lg hover:bg-gray-100">
+          <button onClick={() => navigate('/patient/notifications')} className="relative p-2 rounded-lg hover:bg-gray-100">
             <Bell className="w-5 h-5 text-text-secondary" />
             {unreadCount > 0 && (
               <span className="absolute -top-0.5 -right-0.5 bg-danger text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">

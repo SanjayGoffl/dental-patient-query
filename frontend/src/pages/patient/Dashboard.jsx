@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Calendar, FileText, Clock, Bell, ArrowRight, Activity } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
-import { opsService, aiService } from '../../lib/api'
+import { supabase } from '../../lib/supabase'
 
 export default function Dashboard() {
   const navigate = useNavigate()
@@ -14,18 +14,21 @@ export default function Dashboard() {
   const [queriesCount, setQueriesCount] = useState(0)
 
   useEffect(() => {
+    if (!user) return
+
     const load = async () => {
       const [apptRes, notifRes, queriesRes] = await Promise.all([
-        opsService.listAppointments({ status: 'waiting' }),
-        opsService.getNotifications(true),
-        aiService.listQueries(),
+        supabase.from('appointments').select('*').eq('patient_id', user.id).eq('status', 'waiting').order('appointment_date', { ascending: true }).limit(3),
+        supabase.from('notifications').select('*').eq('patient_id', user.id).order('created_at', { ascending: false }).limit(3),
+        supabase.from('patient_queries').select('*').eq('patient_id', user.id).neq('status', 'answered')
       ])
-      setUpcomingAppts((apptRes.data || []).slice(0, 3))
-      setRecentNotifs((notifRes.data || []).slice(0, 3))
-      setQueriesCount((queriesRes.data || []).filter(q => q.status !== 'answered').length)
+
+      if (apptRes.data) setUpcomingAppts(apptRes.data)
+      if (notifRes.data) setRecentNotifs(notifRes.data)
+      if (queriesRes.data) setQueriesCount(queriesRes.data.length || 0)
     }
     load()
-  }, [])
+  }, [user])
 
   const kpis = [
     { label: 'Upcoming Visits', value: String(upcomingAppts.length || 0), icon: Calendar, color: 'text-primary', bg: 'bg-primary/10' },
@@ -81,16 +84,16 @@ export default function Dashboard() {
             {upcomingAppts.length > 0 ? upcomingAppts.map(apt => (
               <div key={apt.id} className="flex items-center gap-4 p-3 rounded-lg bg-surface-alt">
                 <div className="w-12 h-12 bg-primary/10 rounded-xl flex flex-col items-center justify-center">
-                  <div className="text-xs font-bold text-primary">{(apt.date || apt.appointment_date || '').split('-')[2]}</div>
+                  <div className="text-xs font-bold text-primary">{(apt.appointment_date || '').split('-')[2]}</div>
                   <div className="text-[10px] text-primary/70">
-                    {new Date(apt.date || apt.appointment_date).toLocaleDateString('en-US', { month: 'short' }) || 'Mar'}
+                    {apt.appointment_date ? new Date(apt.appointment_date).toLocaleDateString('en-US', { month: 'short' }) : 'Mar'}
                   </div>
                 </div>
                 <div className="flex-1">
-                  <div className="font-medium text-sm text-text">{apt.doctor || apt.doctor_name}</div>
-                  <div className="text-xs text-text-secondary">{apt.time || apt.appointment_time} - {apt.department}</div>
+                  <div className="font-medium text-sm text-text">{apt.doctor_name}</div>
+                  <div className="text-xs text-text-secondary">{apt.appointment_time} - {apt.department}</div>
                 </div>
-                <span className="badge badge-review">{apt.type || apt.appointment_type}</span>
+                <span className="badge badge-review">{apt.appointment_type}</span>
               </div>
             )) : (
               <p className="text-sm text-text-muted py-4 text-center">No upcoming appointments</p>
@@ -108,13 +111,12 @@ export default function Dashboard() {
           <div className="card-body space-y-3">
             {recentNotifs.length > 0 ? recentNotifs.map(n => (
               <div key={n.id} className="flex items-start gap-3 p-3 rounded-lg bg-surface-alt">
-                <div className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
-                  n.type === 'warning' ? 'bg-warning' : n.type === 'success' ? 'bg-success' : n.type === 'danger' ? 'bg-danger' : 'bg-info'
-                }`} />
+                <div className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${n.type === 'warning' ? 'bg-warning' : n.type === 'success' ? 'bg-success' : n.type === 'danger' ? 'bg-danger' : 'bg-info'
+                  }`} />
                 <div className="flex-1">
                   <div className="font-medium text-sm text-text">{n.title}</div>
-                  <div className="text-xs text-text-secondary mt-0.5">{n.message || n.body}</div>
-                  <div className="text-[10px] text-text-muted mt-1">{n.time || n.created_at?.slice(0, 10)}</div>
+                  <div className="text-xs text-text-secondary mt-0.5">{n.message}</div>
+                  <div className="text-[10px] text-text-muted mt-1">{n.created_at?.slice(0, 10)}</div>
                 </div>
               </div>
             )) : (
