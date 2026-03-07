@@ -162,7 +162,7 @@ export default function AIAssistant() {
       let assistantResponse = ''
 
       if (mode === 'private' && ollamaAvailable) {
-        assistantResponse = await getOllamaResponse(userMsg)
+        assistantResponse = await getOllamaResponse(userMsgWithAttachment)
       } else {
         // Public mode: use OpenRouter (Gemini Flash) if key is set, otherwise use basic dental Q&A
         const openrouterKey = import.meta.env.VITE_OPENROUTER_KEY
@@ -297,7 +297,9 @@ export default function AIAssistant() {
           {historyLoading ? (
             <div className="text-center text-text-muted text-sm pt-4">Loading chat history...</div>
           ) : (
-            messages.map((msg, i) => (
+              messages.map((msg, i) => {
+                const parsed = parseAttachmentFromContent(msg.content)
+                return (
               <div key={i} className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
                 <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
                   msg.role === 'user' ? 'bg-primary text-white' : 'bg-gradient-to-br from-violet-500 to-blue-500 text-white'
@@ -309,10 +311,24 @@ export default function AIAssistant() {
                     ? 'bg-primary text-white rounded-br-md'
                     : 'bg-surface-alt text-text rounded-bl-md'
                 }`}>
-                  <div className="whitespace-pre-wrap">{msg.content}</div>
+                  <div className="whitespace-pre-wrap">{parsed.text}</div>
+                  {parsed.attachment?.url && (
+                    <a
+                      href={parsed.attachment.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={`mt-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs ${
+                        msg.role === 'user' ? 'bg-white/20 text-white hover:bg-white/30' : 'bg-white text-primary hover:bg-gray-100'
+                      }`}
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      {parsed.attachment.name}
+                    </a>
+                  )}
                 </div>
               </div>
-            ))
+                )
+              })
           )}
           {loading && (
             <div className="flex gap-3">
@@ -348,6 +364,13 @@ export default function AIAssistant() {
 
         {/* Input */}
         <div className="p-4 border-t border-border">
+          <input
+            ref={fileInputRef}
+            type="file"
+            className="hidden"
+            onChange={handlePickAttachment}
+            accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx"
+          />
           <div className="flex gap-2">
             <button onClick={handleVoice}
               className={`p-2.5 rounded-xl transition-colors ${isListening ? 'bg-danger text-white animate-pulse' : 'bg-surface-alt text-text-secondary hover:bg-gray-200'}`}>
@@ -361,11 +384,29 @@ export default function AIAssistant() {
               placeholder="Type your question..."
               className="input flex-1"
             />
-            <button onClick={handleSend} disabled={!input.trim() || loading}
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading || loading}
+              className="p-2.5 rounded-xl bg-surface-alt text-text-secondary hover:bg-gray-200 disabled:opacity-60"
+              title="Attach file"
+            >
+              <Paperclip className="w-5 h-5" />
+            </button>
+            <button onClick={handleSend} disabled={(!input.trim() && !attachment) || loading || uploading}
               className="btn btn-primary px-4">
               <Send className="w-4 h-4" />
             </button>
           </div>
+          {attachment && (
+            <div className="mt-2 inline-flex items-center gap-2 rounded-lg bg-surface-alt px-2 py-1 text-xs text-text-secondary">
+              <FileText className="w-3.5 h-3.5" />
+              <span className="max-w-[240px] truncate">{attachment.name}</span>
+              <button onClick={() => setAttachment(null)} className="hover:text-danger" title="Remove attachment">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+          {uploading && <p className="text-[10px] text-text-muted mt-2">Uploading attachment...</p>}
           <p className="text-[10px] text-text-muted mt-2 text-center">
             {mode === 'public' ? 'Public AI — set VITE_OPENROUTER_KEY for cloud AI, or uses built-in dental Q&A' : 'Private mode — using local Ollama (Qwen3:8b), data stays on device'}
           </p>
