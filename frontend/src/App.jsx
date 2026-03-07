@@ -16,6 +16,7 @@ import PatientAppointments from './pages/patient/Appointments'
 import PatientReports from './pages/patient/Reports'
 import PatientDentalChart from './pages/patient/DentalChartPage'
 import PatientUpload from './pages/patient/Upload'
+import PatientPrescriptions from './pages/patient/Prescriptions'
 import AIAssistant from './pages/patient/AIAssistant'
 import AskDoctor from './pages/patient/AskDoctor'
 import PatientProfile from './pages/patient/Profile'
@@ -43,23 +44,47 @@ import DoctorNotifications from './pages/doctor/Notifications'
 import RadiologyQueue from './pages/doctor/RadiologyQueue'
 import DoctorSettings from './pages/doctor/Settings'
 import Analytics from './pages/doctor/Analytics'
+import PatientQueries from './pages/doctor/PatientQueries'
+
+// Admin Pages
+import AdminLayout from './pages/admin/AdminLayout'
+import AdminLogin from './pages/admin/AdminLogin'
+import AdminDashboard from './pages/admin/AdminDashboard'
+import AdminStaffManagement from './pages/admin/AdminStaffManagement'
+
+const LEGACY_ROLE_MAP = {
+  junior_resident: 'senior_resident',
+  asst_professor: 'senior_resident',
+  assoc_professor: 'senior_resident',
+}
+
+const resolveRole = (role) => LEGACY_ROLE_MAP[role] || role
 
 function ProtectedRoute({ children, allowedRoles }) {
   const { isAuthenticated, user } = useAuthStore()
+  const resolvedRole = resolveRole(user?.role)
+
   if (!isAuthenticated) return <Navigate to="/login" replace />
-  if (allowedRoles && !allowedRoles.includes(user?.role)) {
-    return <Navigate to={user?.role === 'patient' ? '/patient' : '/doctor'} replace />
+  if (allowedRoles && !allowedRoles.includes(resolvedRole)) {
+    if (resolvedRole === 'patient') return <Navigate to="/patient" replace />
+    if (resolvedRole === 'admin') return <Navigate to="/admin" replace />
+    return <Navigate to="/login" replace />
   }
   return children
 }
 
 export default function App() {
   const { isAuthenticated, user } = useAuthStore()
+  const resolvedRole = resolveRole(user?.role)
 
   return (
     <Routes>
       {/* Public */}
-      <Route path="/login" element={isAuthenticated ? <Navigate to={user?.role === 'patient' ? '/patient' : '/doctor'} replace /> : <LoginPage />} />
+      <Route path="/login" element={
+        isAuthenticated
+          ? <Navigate to={resolvedRole === 'patient' ? '/patient' : resolvedRole === 'admin' ? '/admin' : '/doctor'} replace />
+          : <LoginPage />
+      } />
       <Route path="/register" element={<PatientRegisterPage />} />
       <Route path="/onboarding" element={<PatientOnboarding />} />
 
@@ -70,6 +95,7 @@ export default function App() {
         <Route path="reports" element={<PatientReports />} />
         <Route path="dental-chart" element={<PatientDentalChart />} />
         <Route path="upload" element={<PatientUpload />} />
+        <Route path="prescriptions" element={<PatientPrescriptions />} />
         <Route path="ai-assistant" element={<AIAssistant />} />
         <Route path="ask-doctor" element={<AskDoctor />} />
         <Route path="profile" element={<PatientProfile />} />
@@ -79,7 +105,7 @@ export default function App() {
 
       {/* Doctor/Staff Portal */}
       <Route path="/doctor" element={
-        <ProtectedRoute allowedRoles={['junior_resident','senior_resident','asst_professor','assoc_professor','hod','op_incharge','reception','radiology']}>
+        <ProtectedRoute allowedRoles={['senior_resident','hod','op_incharge','reception','radiology']}>
           <DoctorLayout />
         </ProtectedRoute>
       }>
@@ -101,8 +127,20 @@ export default function App() {
         <Route path="approvals" element={<DoctorApprovals />} />
         <Route path="notifications" element={<DoctorNotifications />} />
         <Route path="radiology-queue" element={<RadiologyQueue />} />
+        <Route path="patient-queries" element={<PatientQueries />} />
         <Route path="settings" element={<DoctorSettings />} />
         <Route path="analytics" element={<Analytics />} />
+      </Route>
+
+      {/* Admin Portal */}
+      <Route path="/admin/login" element={<AdminLogin />} />
+      <Route path="/admin" element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <AdminLayout />
+        </ProtectedRoute>
+      }>
+        <Route index element={<AdminDashboard />} />
+        <Route path="staff" element={<AdminStaffManagement />} />
       </Route>
 
       {/* Redirect root */}

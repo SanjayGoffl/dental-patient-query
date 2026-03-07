@@ -9,7 +9,7 @@ import KPICard from '../../components/shared/KPICard'
 export default function Dashboard() {
   const navigate = useNavigate()
   const { user } = useAuthStore()
-  const role = user?.role || 'junior_resident'
+  const role = user?.role || 'senior_resident'
 
   const [appointments, setAppointments] = useState([])
   const [recentPatients, setRecentPatients] = useState([])
@@ -23,7 +23,7 @@ export default function Dashboard() {
       const [apptRes, patRes, approvalRes, waitingRes, inConsRes, completedRes] = await Promise.all([
         supabase.from('staff_appointments').select('*').eq('appointment_date', today).order('appointment_time').limit(4),
         supabase.from('patients').select('*').order('created_at', { ascending: false }).limit(5),
-        supabase.from('approval_queue').select('*').eq('status', 'pending').order('created_at', { ascending: false }).limit(4),
+        supabase.from('approvals').select('*').eq('status', 'pending').order('created_at', { ascending: false }).limit(4),
         supabase.from('queue_entries').select('*').eq('status', 'waiting').eq('queue_date', today).order('created_at'),
         supabase.from('queue_entries').select('*').eq('status', 'in_consultation').eq('queue_date', today),
         supabase.from('queue_entries').select('*').eq('status', 'completed').eq('queue_date', today),
@@ -44,23 +44,11 @@ export default function Dashboard() {
   const buildKpis = () => {
     const q = queue
     const kpis_by_role = {
-      junior_resident: [
-        { label: 'My Patients', value: String(recentPatients.length), change: 'Assigned to me', icon: Users, color: 'text-primary', bg: 'bg-primary/10', trend: 'up' },
-        { label: 'Today\'s Appointments', value: String(appointments.length), change: 'Today', icon: Calendar, color: 'text-success', bg: 'bg-success/10', trend: 'up' },
-        { label: 'Pending Reviews', value: String(approvals.length), change: 'From Sr. Resident', icon: ClipboardCheck, color: 'text-accent', bg: 'bg-accent/10' },
-        { label: 'In Queue', value: String(q.waiting.length), change: 'Waiting', icon: Kanban, color: 'text-warning', bg: 'bg-warning/10' },
-      ],
       senior_resident: [
         { label: 'Pending Approvals', value: String(approvals.length), change: 'Requires action', icon: ClipboardCheck, color: 'text-warning', bg: 'bg-warning/10', trend: 'up' },
         { label: 'Total Patients', value: String(recentPatients.length), change: 'Recent', icon: FileText, color: 'text-primary', bg: 'bg-primary/10' },
         { label: 'Today\'s Schedule', value: String(appointments.length), change: 'Appointments', icon: Calendar, color: 'text-success', bg: 'bg-success/10' },
         { label: 'Completed Today', value: String(q.completed.length), change: 'Finished', icon: Activity, color: 'text-accent', bg: 'bg-accent/10', trend: 'up' },
-      ],
-      asst_professor: [
-        { label: 'Approvals Queue', value: String(approvals.length), change: 'Pending review', icon: ClipboardCheck, color: 'text-danger', bg: 'bg-danger/10', trend: 'up' },
-        { label: 'Total Patients', value: String(recentPatients.length), change: 'Recent', icon: FileText, color: 'text-primary', bg: 'bg-primary/10' },
-        { label: 'Appointments', value: String(appointments.length), change: 'Today', icon: Calendar, color: 'text-accent', bg: 'bg-accent/10' },
-        { label: 'In Consultation', value: String(q.inConsultation.length), change: 'Active now', icon: Activity, color: 'text-success', bg: 'bg-success/10' },
       ],
       hod: [
         { label: 'Dept. Patients', value: String(recentPatients.length), change: 'Recent', icon: Users, color: 'text-primary', bg: 'bg-primary/10', trend: 'up' },
@@ -87,7 +75,7 @@ export default function Dashboard() {
         { label: 'Today\'s Schedule', value: String(appointments.length), change: 'Appointments', icon: Calendar, color: 'text-primary', bg: 'bg-primary/10' },
       ],
     }
-    return kpis_by_role[role] || kpis_by_role.junior_resident
+    return kpis_by_role[role] || kpis_by_role.senior_resident
   }
 
   const kpis = buildKpis()
@@ -169,7 +157,7 @@ export default function Dashboard() {
       </div>
 
       {/* Pending Approvals - for senior roles */}
-      {['senior_resident', 'asst_professor', 'assoc_professor', 'hod'].includes(role) && approvals.length > 0 && (
+      {['senior_resident', 'hod'].includes(role) && approvals.length > 0 && (
         <div className="card">
           <div className="card-header flex items-center justify-between">
             <h2 className="font-semibold text-text flex items-center gap-2">

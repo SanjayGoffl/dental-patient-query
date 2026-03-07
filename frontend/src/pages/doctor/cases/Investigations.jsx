@@ -40,7 +40,8 @@ export default function Investigations() {
       indication: newInv.indication,
       urgency: newInv.urgency,
       status: 'requested',
-      requested_by: user?.name || user?.email || '',
+      requested_by: user?.id || null,
+      requested_by_name: user?.name || user?.email || '',
     }
     const { data, error } = await supabase.from('investigations').insert(record).select().single()
     if (error) { toast.error('Failed to send request'); return }
@@ -147,7 +148,7 @@ export default function Investigations() {
                       <span className={`badge ${inv.urgency === 'Urgent' ? 'badge-rejected' : 'badge-draft'}`}>{inv.urgency}</span>
                     </td>
                     <td>{statusBadge(inv.status)}</td>
-                    <td className="text-sm">{inv.requested_by}</td>
+                     <td className="text-sm">{inv.requested_by_name || inv.requested_by}</td>
                   </tr>
                 ))}
               </tbody>

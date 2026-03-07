@@ -5,16 +5,24 @@ import { useAuthStore } from '../../store/authStore'
 import { ROLES, ROLE_LABELS } from '../../lib/constants'
 import toast from 'react-hot-toast'
 
+const QUICK_LOGINS = [
+  { role: 'reception',        email: 'reception@dental.edu',  password: 'reception123',  label: 'Reception',  color: 'bg-gray-100 text-gray-700 hover:bg-gray-200' },
+  { role: 'op_incharge',      email: 'op@dental.edu',         password: 'op123',         label: 'OP Incharge', color: 'bg-green-100 text-green-700 hover:bg-green-200' },
+  { role: 'senior_resident',  email: 'senior@dental.edu',     password: 'senior123',     label: 'Doctor',     color: 'bg-purple-100 text-purple-700 hover:bg-purple-200' },
+  { role: 'hod',              email: 'hod@dental.edu',        password: 'hod123',        label: 'HOD',        color: 'bg-amber-100 text-amber-700 hover:bg-amber-200' },
+  { role: 'radiology',        email: 'radiology@dental.edu',  password: 'radiology123',  label: 'Radiology',  color: 'bg-cyan-100 text-cyan-700 hover:bg-cyan-200' },
+]
+
 export default function LoginPage() {
   const navigate = useNavigate()
   const { login, loginAsPatient, isLoading } = useAuthStore()
   const [mode, setMode] = useState('staff') // 'staff' or 'patient'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [role, setRole] = useState('junior_resident')
+  const [role, setRole] = useState('senior_resident')
   const [showPassword, setShowPassword] = useState(false)
 
-  const staffRoles = Object.entries(ROLE_LABELS).filter(([k]) => k !== 'patient')
+  const staffRoles = Object.entries(ROLE_LABELS).filter(([k]) => k !== 'patient' && k !== 'admin')
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -29,17 +37,17 @@ export default function LoginPage() {
         navigate('/doctor')
       }
     } catch (err) {
-      toast.error('Login failed')
+      toast.error('Login failed — check credentials')
     }
   }
 
-  const handleQuickLogin = async (r) => {
+  const handleQuickLogin = async (q) => {
     try {
-      await login('demo@dental.edu', 'demo123', r)
-      toast.success(`Logged in as ${ROLE_LABELS[r]}`)
+      await login(q.email, q.password, q.role)
+      toast.success(`Logged in as ${ROLE_LABELS[q.role]}`)
       navigate('/doctor')
     } catch {
-      toast.error('Login failed — staff demo accounts must exist in Supabase Auth')
+      toast.error('Quick login failed')
     }
   }
 
@@ -73,7 +81,7 @@ export default function LoginPage() {
             {[
               { label: 'Digital Case Sheets', desc: 'Paperless documentation' },
               { label: 'AI Voice Assistant', desc: 'Hands-free queries' },
-              { label: 'Role-Based Access', desc: '8 staff roles supported' },
+              { label: 'Role-Based Access', desc: '6 staff roles supported' },
               { label: 'Interactive Charts', desc: 'FDI dental notation' },
             ].map((f, i) => (
               <div key={i} className="bg-white/10 backdrop-blur-sm rounded-xl p-4">
@@ -82,10 +90,18 @@ export default function LoginPage() {
               </div>
             ))}
           </div>
+
+          {/* Demo credentials */}
+          <div className="bg-white/10 backdrop-blur-sm rounded-xl p-4 text-xs space-y-1">
+            <div className="font-semibold mb-2 text-sky-200">Demo Credentials</div>
+            <div className="text-sky-100">Patient: patient@example.com / patient123</div>
+            <div className="text-sky-100">Doctor:  senior@dental.edu / senior123</div>
+            <div className="text-sky-100">Admin:   admin@dental.edu / admin123</div>
+          </div>
         </div>
 
         <div className="text-sky-300 text-xs">
-          Built for VIT Dental College & Hospital
+          Built for VIT Dental College &amp; Hospital
         </div>
       </div>
 
@@ -185,28 +201,48 @@ export default function LoginPage() {
                 <Link to="/register" className="text-primary hover:underline font-medium">Register</Link>
               </p>
             )}
+
+            {mode === 'staff' && (
+              <p className="text-center text-xs text-text-muted mt-4">
+                Admin?{' '}
+                <Link to="/admin/login" className="text-primary hover:underline">Admin Portal</Link>
+              </p>
+            )}
           </div>
 
           {/* Quick Login */}
-          <div className="mt-6">
-            <p className="text-center text-xs text-text-muted mb-3">Quick Staff Demo Access</p>
-            <div className="flex flex-wrap gap-2 justify-center">
-              {[
-                { role: 'reception', label: 'Reception', color: 'bg-gray-100 text-gray-700 hover:bg-gray-200' },
-                { role: 'junior_resident', label: 'Jr. Resident', color: 'bg-blue-100 text-blue-700 hover:bg-blue-200' },
-                { role: 'senior_resident', label: 'Sr. Resident', color: 'bg-purple-100 text-purple-700 hover:bg-purple-200' },
-                { role: 'hod', label: 'HOD', color: 'bg-amber-100 text-amber-700 hover:bg-amber-200' },
-              ].map(q => (
-                <button
-                  key={q.role}
-                  onClick={() => handleQuickLogin(q.role)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${q.color}`}
-                >
-                  {q.label}
-                </button>
-              ))}
+          {mode === 'staff' && (
+            <div className="mt-6">
+              <p className="text-center text-xs text-text-muted mb-3">Quick Staff Demo Access</p>
+              <div className="flex flex-wrap gap-2 justify-center">
+                {QUICK_LOGINS.map(q => (
+                  <button
+                    key={q.role}
+                    onClick={() => handleQuickLogin(q)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${q.color}`}
+                  >
+                    {q.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
+
+          {mode === 'patient' && (
+            <div className="mt-4 text-center">
+              <button
+                onClick={async () => {
+                  try {
+                    await loginAsPatient('patient@example.com', 'patient123')
+                    navigate('/patient')
+                  } catch { toast.error('Demo patient login failed') }
+                }}
+                className="px-4 py-1.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700 hover:bg-blue-200 transition-colors"
+              >
+                Demo Patient Login
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

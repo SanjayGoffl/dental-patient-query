@@ -2,24 +2,20 @@ export const ROLES = {
   PATIENT: 'patient',
   RECEPTION: 'reception',
   OP_INCHARGE: 'op_incharge',
-  JUNIOR_RESIDENT: 'junior_resident',
   SENIOR_RESIDENT: 'senior_resident',
-  ASST_PROFESSOR: 'asst_professor',
-  ASSOC_PROFESSOR: 'assoc_professor',
   HOD: 'hod',
   RADIOLOGY: 'radiology',
+  ADMIN: 'admin',
 }
 
 export const ROLE_LABELS = {
   [ROLES.PATIENT]: 'Patient',
   [ROLES.RECEPTION]: 'Reception',
   [ROLES.OP_INCHARGE]: 'OP In-Charge',
-  [ROLES.JUNIOR_RESIDENT]: 'Junior Resident',
-  [ROLES.SENIOR_RESIDENT]: 'Senior Resident',
-  [ROLES.ASST_PROFESSOR]: 'Assistant Professor',
-  [ROLES.ASSOC_PROFESSOR]: 'Associate Professor',
+  [ROLES.SENIOR_RESIDENT]: 'Senior Resident (Doctor)',
   [ROLES.HOD]: 'HOD',
   [ROLES.RADIOLOGY]: 'Radiology',
+  [ROLES.ADMIN]: 'Admin',
 }
 
 export const CASE_STATUS = {
@@ -59,14 +55,7 @@ export const STATUS_COLORS = {
 }
 
 export const DEPARTMENTS = [
-  'Conservative Dentistry & Endodontics',
-  'Oral & Maxillofacial Surgery',
-  'Prosthodontics',
-  'Pedodontics',
-  'Orthodontics',
-  'Periodontics',
   'Oral Medicine & Radiology',
-  'Community Dentistry',
 ]
 
 export const TOOTH_CONDITIONS = {

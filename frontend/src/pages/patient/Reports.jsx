@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { FileText, Download, Eye, Search, Calendar, RefreshCw } from 'lucide-react'
+import { FileText, Download, Eye, Search, Calendar, RefreshCw, HeartPulse, ScanSearch } from 'lucide-react'
 import Modal from '../../components/shared/Modal'
 import { supabase } from '../../lib/supabase'
 import { useAuthStore } from '../../store/authStore'
@@ -9,6 +9,7 @@ export default function Reports() {
   const [reports, setReports] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('all') // all | vitals | radiology | other
   const [viewReport, setViewReport] = useState(null)
 
   const load = async () => {
@@ -22,20 +23,7 @@ export default function Reports() {
         .order('created_at', { ascending: false })
 
       if (error) throw error
-
-      if (data && data.length > 0) {
-        setReports(data.map(f => ({
-          id: f.id,
-          type: f.file_type ? f.file_type.toUpperCase() : 'Report',
-          date: (f.created_at || '').split('T')[0],
-          doctor: 'Self Uploaded',
-          status: 'ready',
-          summary: f.file_name || '',
-          url: f.file_url,
-        })))
-      } else {
-        setReports([])
-      }
+      setReports(data || [])
     } catch (err) {
       console.error(err)
     } finally {
@@ -45,22 +33,78 @@ export default function Reports() {
 
   useEffect(() => { load() }, [user])
 
-  const filtered = reports.filter(r =>
-    (r.type || '').toLowerCase().includes(search.toLowerCase()) ||
-    (r.summary || '').toLowerCase().includes(search.toLowerCase()) ||
-    (r.doctor || '').toLowerCase().includes(search.toLowerCase())
-  )
+  const filtered = reports.filter(r => {
+    const matchesFilter = filter === 'all' || (r.category || 'other') === filter
+    const term = search.toLowerCase()
+    const matchesSearch = !term ||
+      (r.file_name || '').toLowerCase().includes(term) ||
+      (r.category || '').toLowerCase().includes(term) ||
+      (r.notes || '').toLowerCase().includes(term)
+    return matchesFilter && matchesSearch
+  })
+
+  const getCategoryIcon = (category) => {
+    if (category === 'vitals') return HeartPulse
+    if (category === 'radiology') return ScanSearch
+    return FileText
+  }
+
+  const getCategoryColor = (category) => {
+    if (category === 'vitals') return { bg: 'bg-rose-100', text: 'text-rose-600' }
+    if (category === 'radiology') return { bg: 'bg-blue-100', text: 'text-blue-600' }
+    return { bg: 'bg-success/10', text: 'text-success' }
+  }
+
+  const getCategoryLabel = (category) => {
+    if (category === 'vitals') return 'Vitals'
+    if (category === 'radiology') return 'Radiology'
+    return 'Report'
+  }
+
+  const counts = {
+    all: reports.length,
+    vitals: reports.filter(r => r.category === 'vitals').length,
+    radiology: reports.filter(r => r.category === 'radiology').length,
+    other: reports.filter(r => !['vitals', 'radiology'].includes(r.category)).length,
+  }
 
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="page-header">
         <div>
           <h1 className="page-title">My Reports</h1>
-          <p className="page-subtitle">View your investigation reports and test results</p>
+          <p className="page-subtitle">View your vitals, radiology reports and test results</p>
         </div>
         <button onClick={load} className="btn btn-secondary btn-sm" disabled={loading}>
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
         </button>
+      </div>
+
+      {/* Filter tabs */}
+      <div className="flex gap-2 flex-wrap">
+        {[
+          { key: 'all', label: 'All' },
+          { key: 'vitals', label: 'Vitals' },
+          { key: 'radiology', label: 'Radiology' },
+          { key: 'other', label: 'Other' },
+        ].map(tab => (
+          <button
+            key={tab.key}
+            onClick={() => setFilter(tab.key)}
+            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+              filter === tab.key
+                ? 'bg-primary text-white'
+                : 'bg-white border border-border text-text-secondary hover:text-text'
+            }`}
+          >
+            {tab.label}
+            <span className={`ml-1.5 text-xs px-1.5 py-0.5 rounded-full ${
+              filter === tab.key ? 'bg-white/20 text-white' : 'bg-gray-100 text-text-muted'
+            }`}>
+              {counts[tab.key]}
+            </span>
+          </button>
+        ))}
       </div>
 
       {/* Search */}
@@ -75,74 +119,94 @@ export default function Reports() {
       {/* Reports Grid */}
       {!loading && (
         <div className="grid gap-4 sm:grid-cols-2">
-          {filtered.map(report => (
-            <div key={report.id} className="card p-5 hover:shadow-md transition-shadow">
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${report.status === 'ready' ? 'bg-success/10' : 'bg-warning/10'
-                    }`}>
-                    <FileText className={`w-5 h-5 ${report.status === 'ready' ? 'text-success' : 'text-warning'}`} />
+          {filtered.map(report => {
+            const Icon = getCategoryIcon(report.category)
+            const colors = getCategoryColor(report.category)
+            const isVitals = report.category === 'vitals'
+            return (
+              <div key={report.id} className="card p-5 hover:shadow-md transition-shadow">
+                <div className="flex items-start justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${colors.bg}`}>
+                      <Icon className={`w-5 h-5 ${colors.text}`} />
+                    </div>
+                    <div>
+                      <h3 className="font-semibold text-text text-sm">{report.file_name || 'Report'}</h3>
+                      <p className="text-xs text-text-secondary capitalize">{getCategoryLabel(report.category)}</p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="font-semibold text-text">{report.type}</h3>
-                    <p className="text-xs text-text-secondary">{report.doctor}</p>
-                  </div>
+                  <span className="badge badge-completed">Ready</span>
                 </div>
-                <span className={`badge ${report.status === 'ready' ? 'badge-completed' : 'badge-pending'}`}>
-                  {report.status === 'ready' ? 'Ready' : 'Processing'}
-                </span>
-              </div>
 
-              <div className="flex items-center gap-1 mt-3 text-xs text-text-muted">
-                <Calendar className="w-3 h-3" /> {report.date}
-              </div>
-              <p className="text-xs text-text-secondary mt-2 truncate">{report.summary}</p>
+                <div className="flex items-center gap-1 mt-3 text-xs text-text-muted">
+                  <Calendar className="w-3 h-3" />
+                  {(report.created_at || '').split('T')[0]}
+                </div>
 
-              {report.status === 'ready' && (
+                {/* Vitals summary or file info */}
+                {report.notes && (
+                  <p className="text-xs text-text-secondary mt-2 leading-relaxed">{report.notes}</p>
+                )}
+
                 <div className="flex gap-2 mt-4">
                   <button onClick={() => setViewReport(report)} className="btn btn-secondary btn-sm flex-1">
                     <Eye className="w-3.5 h-3.5" /> View
                   </button>
-                  {report.url ? (
-                    <a href={report.url} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm flex-1">
+                  {!isVitals && report.file_url && (
+                    <a href={report.file_url} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm flex-1">
                       <Download className="w-3.5 h-3.5" /> Download
                     </a>
-                  ) : (
-                    <button className="btn btn-primary btn-sm flex-1">
-                      <Download className="w-3.5 h-3.5" /> Download
-                    </button>
                   )}
                 </div>
-              )}
-            </div>
-          ))}
+              </div>
+            )
+          })}
           {filtered.length === 0 && (
-            <div className="col-span-2 card p-12 text-center text-text-muted">No reports found</div>
+            <div className="col-span-2 card p-12 text-center text-text-muted">
+              {filter === 'vitals'
+                ? 'No vital signs recorded yet. Visit the clinic to get your vitals measured.'
+                : filter === 'radiology'
+                ? 'No radiology reports yet. Reports will appear here after imaging is completed.'
+                : 'No reports found'}
+            </div>
           )}
         </div>
       )}
 
       {/* Report Detail Modal */}
-      <Modal open={!!viewReport} onClose={() => setViewReport(null)} title={`Report: ${viewReport?.type}`} size="lg">
+      <Modal open={!!viewReport} onClose={() => setViewReport(null)}
+        title={viewReport?.file_name || 'Report Detail'} size="lg">
         {viewReport && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4 text-sm">
-              <div><span className="text-text-secondary">Type:</span> <span className="font-medium ml-1">{viewReport.type}</span></div>
-              <div><span className="text-text-secondary">Date:</span> <span className="font-medium ml-1">{viewReport.date}</span></div>
-              <div><span className="text-text-secondary">Doctor:</span> <span className="font-medium ml-1">{viewReport.doctor}</span></div>
-              <div><span className="text-text-secondary">Status:</span> <span className="font-medium ml-1">{viewReport.status}</span></div>
+              <div><span className="text-text-secondary">Category:</span>
+                <span className="font-medium ml-1 capitalize">{getCategoryLabel(viewReport.category)}</span>
+              </div>
+              <div><span className="text-text-secondary">Date:</span>
+                <span className="font-medium ml-1">{(viewReport.created_at || '').split('T')[0]}</span>
+              </div>
             </div>
-            {viewReport.summary && (
+            {viewReport.notes && (
               <div>
-                <h3 className="font-semibold text-text mb-2">Report Info</h3>
-                <div className="bg-surface-alt rounded-lg p-4 text-sm text-text-secondary leading-relaxed">
-                  {viewReport.summary}
+                <h3 className="font-semibold text-text mb-2">
+                  {viewReport.category === 'vitals' ? 'Vital Measurements' : 'Report Details'}
+                </h3>
+                <div className="bg-surface-alt rounded-lg p-4 text-sm text-text-secondary leading-relaxed whitespace-pre-line">
+                  {viewReport.notes}
                 </div>
+              </div>
+            )}
+            {viewReport.file_url && (
+              <div className="flex gap-2">
+                <a href={viewReport.file_url} target="_blank" rel="noopener noreferrer"
+                  className="btn btn-primary btn-sm">
+                  <Download className="w-3.5 h-3.5" /> Download Report
+                </a>
               </div>
             )}
             <div className="bg-blue-50 rounded-lg p-4">
               <p className="text-sm text-blue-700">
-                Want AI analysis of this report? Go to <span className="font-medium">AI Assistant</span> for detailed explanation.
+                Want AI analysis of this report? Go to <span className="font-medium">AI Assistant</span> for a detailed explanation.
               </p>
             </div>
           </div>

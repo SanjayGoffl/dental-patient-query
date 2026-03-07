@@ -44,7 +44,7 @@ export default function Appointments() {
   const [filter, setFilter] = useState('all')
   const [submitting, setSubmitting] = useState(false)
   const [bookingForm, setBookingForm] = useState({
-    department: '', date: '', time: '', type: 'New', reason: '',
+    department: DEPARTMENTS[0] || '', date: '', time: '', type: 'New', reason: '',
   })
 
   const load = async () => {
@@ -102,32 +102,32 @@ export default function Appointments() {
 
       if (apptErr) throw apptErr
 
-      // 2. Insert into approval_queue so staff can see and act on it
-      const { error: aqErr } = await supabase.from('approval_queue').insert({
+      // 2. Insert into approvals so staff can see and act on it
+      const { error: aqErr } = await supabase.from('approvals').insert({
         patient_name: patientName,
         approval_type: 'Appointment Request',
+        submitted_by: user.id,
         submitted_by_name: patientName,
         priority: 'normal',
-        notes: [
+        summary: [
+          `Appointment ID: ${apptData?.id}`,
           `Department: ${bookingForm.department}`,
           `Date: ${bookingForm.date} at ${bookingForm.time}`,
           `Type: ${bookingForm.type} Visit`,
           bookingForm.reason ? `Reason: ${bookingForm.reason}` : '',
         ].filter(Boolean).join('\n'),
         status: 'pending',
-        // Store the appointment id so we can link back on approval
-        appointment_id: apptData?.id || null,
-        patient_id: null, // no patients table FK for portal patients
       })
 
       if (aqErr) {
-        // If approval_queue insert fails (e.g. missing column), still succeed for patient
-        console.warn('approval_queue insert warn:', aqErr.message)
+        // If approvals insert fails, still keep appointment request in place.
+        // Doctor Approvals page also reads pending appointments directly.
+        console.warn('approvals insert warn:', aqErr.message)
       }
 
       toast.success('Appointment request sent! Awaiting staff approval.')
       setShowBooking(false)
-      setBookingForm({ department: '', date: '', time: '', type: 'New', reason: '' })
+      setBookingForm({ department: DEPARTMENTS[0] || '', date: '', time: '', type: 'New', reason: '' })
       load()
     } catch (err) {
       console.error(err)

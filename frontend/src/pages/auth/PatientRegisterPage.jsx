@@ -6,9 +6,8 @@ import toast from 'react-hot-toast'
 
 export default function PatientRegisterPage() {
   const navigate = useNavigate()
-  const { loginAsPatient } = useAuthStore()
+  const { register, isLoading } = useAuthStore()
   const [showPassword, setShowPassword] = useState(false)
-  const [loading, setLoading] = useState(false)
   const [form, setForm] = useState({
     firstName: '', lastName: '', email: '', phone: '',
     dob: '', gender: '', password: '', confirmPassword: '',
@@ -26,12 +25,21 @@ export default function PatientRegisterPage() {
       toast.error('Please fill all required fields')
       return
     }
-    setLoading(true)
-    await new Promise(r => setTimeout(r, 1200))
-    await loginAsPatient(form.email, form.password)
-    toast.success('Registration successful!')
-    setLoading(false)
-    navigate('/onboarding')
+    try {
+      await register({
+        email: form.email,
+        password: form.password,
+        firstName: form.firstName,
+        lastName: form.lastName,
+        phone: form.phone,
+        dob: form.dob || null,
+        gender: form.gender,
+      })
+      toast.success('Account created! Please complete your profile.')
+      navigate('/onboarding')
+    } catch (err) {
+      toast.error(err?.message || 'Registration failed. Please try again.')
+    }
   }
 
   return (
@@ -119,8 +127,8 @@ export default function PatientRegisterPage() {
               />
             </div>
 
-            <button type="submit" disabled={loading} className="btn btn-primary w-full py-2.5">
-              {loading ? (
+            <button type="submit" disabled={isLoading} className="btn btn-primary w-full py-2.5">
+              {isLoading ? (
                 <span className="flex items-center gap-2">
                   <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                   Creating account...

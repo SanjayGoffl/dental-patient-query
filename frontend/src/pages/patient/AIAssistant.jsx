@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Send, Bot, User, Mic, MicOff, Globe, Laptop, Sparkles } from 'lucide-react'
+import { Send, Bot, User, Mic, MicOff, Globe, Laptop, Sparkles, Paperclip, X, FileText } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { supabase } from '../../lib/supabase'
 import { useAuthStore } from '../../store/authStore'
@@ -14,6 +14,30 @@ const SUGGESTED = [
   'How to manage bleeding gums?',
 ]
 
+const ATTACHMENT_MARKER = '[Attachment]'
+
+const parseAttachmentFromContent = (content = '') => {
+  const markerIndex = content.indexOf(ATTACHMENT_MARKER)
+  if (markerIndex === -1) return { text: content, attachment: null }
+  const text = content.slice(0, markerIndex).trim()
+  const raw = content.slice(markerIndex + ATTACHMENT_MARKER.length).trim()
+  const [namePart, urlPart] = raw.split('::').map(v => (v || '').trim())
+  if (!urlPart) return { text: content, attachment: null }
+  return {
+    text,
+    attachment: {
+      name: namePart || 'Attachment',
+      url: urlPart,
+    },
+  }
+}
+
+const withAttachment = (text, attachment) => {
+  if (!attachment) return text
+  const base = (text || '').trim()
+  return `${base}${base ? '\n\n' : ''}${ATTACHMENT_MARKER} ${attachment.name} :: ${attachment.url}`
+}
+
 export default function AIAssistant() {
   const { user } = useAuthStore()
   const [messages, setMessages] = useState([{ role: 'assistant', content: WELCOME }])
@@ -23,8 +47,11 @@ export default function AIAssistant() {
   const [mode, setMode] = useState('public')
   const [isListening, setIsListening] = useState(false)
   const [ollamaAvailable, setOllamaAvailable] = useState(false)
+  const [attachment, setAttachment] = useState(null)
+  const [uploading, setUploading] = useState(false)
   const messagesEndRef = useRef(null)
   const inputRef = useRef(null)
+  const fileInputRef = useRef(null)
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -73,6 +100,39 @@ export default function AIAssistant() {
     }
   }
 
+  const uploadAttachment = async (file) => {
+    if (!user?.id || !file) return null
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+    const path = `ai-chat/${user.id}/${Date.now()}-${safeName}`
+    const { error } = await supabase.storage.from('dental-reports').upload(path, file)
+    if (error) throw error
+    const { data } = supabase.storage.from('dental-reports').getPublicUrl(path)
+    return { name: file.name, url: data?.publicUrl, path }
+  }
+
+  const handlePickAttachment = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Max file size is 10MB')
+      e.target.value = ''
+      return
+    }
+    setUploading(true)
+    try {
+      const uploaded = await uploadAttachment(file)
+      if (!uploaded?.url) throw new Error('No file URL returned')
+      setAttachment(uploaded)
+      toast.success('File attached')
+    } catch (err) {
+      console.error(err)
+      toast.error('Failed to upload file')
+    } finally {
+      setUploading(false)
+      e.target.value = ''
+    }
+  }
+
   const getOllamaResponse = async (userMsg) => {
     const response = await fetch('http://localhost:11434/api/generate', {
       method: 'POST',
@@ -89,10 +149,13 @@ export default function AIAssistant() {
   }
 
   const handleSend = async () => {
-    if (!input.trim() || loading) return
+    if ((!input.trim() && !attachment) || loading || uploading) return
     const userMsg = input.trim()
+    const outgoingAttachment = attachment
+    const userMsgWithAttachment = withAttachment(userMsg, outgoingAttachment)
     setInput('')
-    setMessages(prev => [...prev, { role: 'user', content: userMsg }])
+    setAttachment(null)
+    setMessages(prev => [...prev, { role: 'user', content: userMsgWithAttachment }])
     setLoading(true)
 
     try {
@@ -113,9 +176,9 @@ export default function AIAssistant() {
             body: JSON.stringify({
               model: 'google/gemini-flash-1.5',
               messages: [
-                { role: 'system', content: 'You are a dental health assistant for DentaCare OPD. Answer patient questions about dental health concisely and helpfully. Only answer dental and general health related questions. Keep answers under 200 words.' },
+                { role: 'system', content: 'You are a dental health assistant for DentaCare OPD. Answer patient questions about dental health concisely and helpfully. Only answer dental and general health related questions. Keep answers under 200 words. If the message includes an attachment link, acknowledge that you cannot diagnose from file alone and recommend clinical review.' },
                 ...messages.slice(-6).filter(m => m.role !== 'assistant' || m.content !== WELCOME),
-                { role: 'user', content: userMsg },
+                { role: 'user', content: userMsgWithAttachment },
               ],
             }),
           })
@@ -129,12 +192,12 @@ export default function AIAssistant() {
       }
 
       setMessages(prev => [...prev, { role: 'assistant', content: assistantResponse }])
-      await saveMessages(userMsg, assistantResponse)
+      await saveMessages(userMsgWithAttachment, assistantResponse)
     } catch (err) {
       console.error(err)
       const fallback = getDentalResponse(userMsg)
       setMessages(prev => [...prev, { role: 'assistant', content: fallback }])
-      await saveMessages(userMsg, fallback)
+      await saveMessages(userMsgWithAttachment, fallback)
     } finally {
       setLoading(false)
     }

@@ -11,7 +11,7 @@ export default function Register() {
   const [form, setForm] = useState({
     firstName: '', lastName: '', dob: '', age: '', gender: '',
     phone: '', email: '', address: '', bloodGroup: '',
-    occupation: '', maritalStatus: '', department: '',
+    occupation: '', maritalStatus: '', department: DEPARTMENTS[0] || '',
     chiefComplaint: '', referredBy: '',
   })
 

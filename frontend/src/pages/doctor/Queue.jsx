@@ -1,11 +1,18 @@
 import { useState, useEffect } from 'react'
-import { Kanban, Clock, UserCheck, CheckCircle, ArrowRight, User, RefreshCw } from 'lucide-react'
+import { Kanban, Clock, UserCheck, CheckCircle, ArrowRight, User, RefreshCw, UserPlus, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import { useAuthStore } from '../../store/authStore'
 import toast from 'react-hot-toast'
 
 export default function Queue() {
+  const { user } = useAuthStore()
+  const isReception = user?.role === 'reception'
+
   const [queue, setQueue] = useState({ waiting: [], inConsultation: [], completed: [] })
   const [loading, setLoading] = useState(true)
+  const [showRegModal, setShowRegModal] = useState(false)
+  const [regForm, setRegForm] = useState({ name: '', phone: '', age: '', gender: 'M', chief_complaint: '', doctor_name: '' })
+  const [registering, setRegistering] = useState(false)
 
   const load = async () => {
     setLoading(true)
@@ -50,6 +57,56 @@ export default function Queue() {
     toast.success('Consultation completed')
   }
 
+  // Register offline (walk-in) patient — auto-accepted, goes straight to queue
+  const handleOfflineRegister = async (e) => {
+    e.preventDefault()
+    if (!regForm.name || !regForm.phone) { toast.error('Name and phone are required'); return }
+    setRegistering(true)
+    try {
+      // Generate UHID
+      const uhid = 'VIT-' + Date.now().toString().slice(-6)
+      const token = 'T' + (queue.waiting.length + queue.inConsultation.length + 1).toString().padStart(2, '0')
+      const today = new Date().toISOString().split('T')[0]
+
+      // Insert into patients table
+      const { data: patientData, error: patError } = await supabase.from('patients').insert({
+        uhid,
+        name: regForm.name,
+        phone: regForm.phone,
+        age: parseInt(regForm.age) || null,
+        gender: regForm.gender,
+        chief_complaint: regForm.chief_complaint,
+        status: 'waiting',
+        assigned_to: regForm.doctor_name || null,
+      }).select().single()
+
+      if (patError) throw patError
+
+      // Insert directly into queue_entries (auto-accepted, no approval needed)
+      const { data: qEntry, error: qError } = await supabase.from('queue_entries').insert({
+        patient_id: patientData.id,
+        name: regForm.name,
+        uhid,
+        token,
+        queue_type: 'Walk-in',
+        status: 'waiting',
+        priority: 'normal',
+        doctor_name: regForm.doctor_name || 'Unassigned',
+        queue_date: today,
+      }).select().single()
+
+      if (qError) throw qError
+
+      toast.success(`Walk-in patient registered: ${regForm.name} (Token: ${token})`)
+      setQueue(prev => ({ ...prev, waiting: [...prev.waiting, qEntry] }))
+      setShowRegModal(false)
+      setRegForm({ name: '', phone: '', age: '', gender: 'M', chief_complaint: '', doctor_name: '' })
+    } catch (err) {
+      toast.error('Registration failed: ' + (err.message || 'Unknown error'))
+    }
+    setRegistering(false)
+  }
+
   const Section = ({ title, icon: Icon, color, count, children }) => (
     <div className="card">
       <div className="card-header flex items-center justify-between">
@@ -77,6 +134,11 @@ export default function Queue() {
           <button onClick={load} className="btn btn-secondary btn-sm" disabled={loading}>
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
+          {isReception && (
+            <button onClick={() => setShowRegModal(true)} className="btn btn-secondary flex items-center gap-2">
+              <UserPlus className="w-4 h-4" /> Walk-in Patient
+            </button>
+          )}
           <button onClick={callNext} className="btn btn-primary">
             <ArrowRight className="w-4 h-4" /> Call Next Patient
           </button>
@@ -155,6 +217,99 @@ export default function Queue() {
           </div>
         </Section>
       </div>
+
+      {/* Walk-in Registration Modal */}
+      {showRegModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl">
+            <div className="flex items-center justify-between mb-5">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center">
+                  <UserPlus className="w-5 h-5 text-primary" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-text">Walk-in Registration</h3>
+                  <p className="text-xs text-text-secondary">Auto-accepted, added to queue immediately</p>
+                </div>
+              </div>
+              <button onClick={() => setShowRegModal(false)} className="p-1.5 rounded-lg hover:bg-gray-100">
+                <X className="w-4 h-4 text-text-muted" />
+              </button>
+            </div>
+            <form onSubmit={handleOfflineRegister} className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2">
+                  <label className="label">Full Name *</label>
+                  <input
+                    value={regForm.name}
+                    onChange={e => setRegForm(p => ({ ...p, name: e.target.value }))}
+                    className="input"
+                    placeholder="Patient name"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="label">Phone *</label>
+                  <input
+                    value={regForm.phone}
+                    onChange={e => setRegForm(p => ({ ...p, phone: e.target.value }))}
+                    className="input"
+                    placeholder="+91 98765..."
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="label">Age</label>
+                  <input
+                    type="number"
+                    value={regForm.age}
+                    onChange={e => setRegForm(p => ({ ...p, age: e.target.value }))}
+                    className="input"
+                    placeholder="Age"
+                    min={0}
+                  />
+                </div>
+                <div>
+                  <label className="label">Gender</label>
+                  <select
+                    value={regForm.gender}
+                    onChange={e => setRegForm(p => ({ ...p, gender: e.target.value }))}
+                    className="input"
+                  >
+                    <option value="M">Male</option>
+                    <option value="F">Female</option>
+                    <option value="O">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="label">Assign Doctor</label>
+                  <input
+                    value={regForm.doctor_name}
+                    onChange={e => setRegForm(p => ({ ...p, doctor_name: e.target.value }))}
+                    className="input"
+                    placeholder="Doctor name"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="label">Chief Complaint</label>
+                  <input
+                    value={regForm.chief_complaint}
+                    onChange={e => setRegForm(p => ({ ...p, chief_complaint: e.target.value }))}
+                    className="input"
+                    placeholder="Main complaint"
+                  />
+                </div>
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button type="button" onClick={() => setShowRegModal(false)} className="btn btn-secondary flex-1">Cancel</button>
+                <button type="submit" disabled={registering} className="btn btn-primary flex-1">
+                  {registering ? 'Registering...' : 'Register & Add to Queue'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

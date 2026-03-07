@@ -12,73 +12,24 @@ import { useAppStore } from '../store/appStore'
 import { ROLE_LABELS, ROLES } from '../lib/constants'
 
 const SIDEBAR_MENUS = {
-  junior_resident: [
-    { section: 'Main' },
-    { id: '/doctor', label: 'Dashboard', icon: LayoutDashboard },
-    { id: '/doctor/patients', label: 'Patients', icon: Users },
-    { section: 'Clinical' },
-    { id: '/doctor/case-history', label: 'New Case Entry', icon: FilePlus },
-    { id: '/doctor/clinical-exam', label: 'Clinical Exam', icon: Stethoscope },
-    { id: '/doctor/dental-chart', label: 'Dental Chart', icon: ScanLine },
-    { id: '/doctor/investigations', label: 'Investigations', icon: Microscope },
-    { id: '/doctor/diagnosis', label: 'Diagnosis', icon: ClipboardCheck },
-    { id: '/doctor/treatment-plan', label: 'Treatment Plan', icon: ListChecks },
-    { section: 'Schedule' },
-    { id: '/doctor/appointments', label: 'Calendar', icon: Calendar },
-    { id: '/doctor/notifications', label: 'Notifications', icon: Bell, badge: 3 },
-    { section: '' },
-    { id: '/doctor/settings', label: 'Settings', icon: Settings },
-  ],
   senior_resident: [
     { section: 'Main' },
     { id: '/doctor', label: 'Dashboard', icon: LayoutDashboard },
     { id: '/doctor/patients', label: 'Patients', icon: Users },
     { section: 'Clinical' },
-    { id: '/doctor/approvals', label: 'Pending Approvals', icon: ClipboardCheck, badge: 4 },
+    { id: '/doctor/approvals', label: 'Pending Approvals', icon: ClipboardCheck },
+    { id: '/doctor/patient-queries', label: 'Patient Queries', icon: HelpCircle },
     { id: '/doctor/case-history', label: 'Case Review', icon: ScanSearch },
     { id: '/doctor/diagnosis', label: 'Diagnosis', icon: ClipboardCheck },
     { id: '/doctor/treatment-plan', label: 'Treatment Plans', icon: ListChecks },
     { id: '/doctor/consent', label: 'Consent Mgmt', icon: FileSignature },
+    { id: '/doctor/prescription', label: 'Prescriptions', icon: Pill },
     { section: 'Supervision' },
     { id: '/doctor/dental-chart', label: 'Dental Chart', icon: ScanLine },
     { id: '/doctor/investigations', label: 'Investigations', icon: Microscope },
     { section: 'Schedule' },
     { id: '/doctor/appointments', label: 'Calendar', icon: Calendar },
-    { id: '/doctor/notifications', label: 'Notifications', icon: Bell, badge: 3 },
-    { section: '' },
-    { id: '/doctor/settings', label: 'Settings', icon: Settings },
-  ],
-  asst_professor: [
-    { section: 'Main' },
-    { id: '/doctor', label: 'Dashboard', icon: LayoutDashboard },
-    { id: '/doctor/patients', label: 'All Cases', icon: Users },
-    { section: 'Approvals & Review' },
-    { id: '/doctor/approvals', label: 'Approvals Queue', icon: ClipboardCheck, badge: 4 },
-    { id: '/doctor/treatment-plan', label: 'Treatment Plans', icon: ListChecks },
-    { id: '/doctor/prescription', label: 'Prescriptions', icon: Pill },
-    { id: '/doctor/consent', label: 'Consents', icon: FileSignature },
-    { section: 'Clinical' },
-    { id: '/doctor/dental-chart', label: 'Dental Chart', icon: ScanLine },
-    { id: '/doctor/investigations', label: 'Investigations', icon: Microscope },
-    { section: 'Schedule' },
-    { id: '/doctor/appointments', label: 'Calendar', icon: Calendar },
-    { id: '/doctor/notifications', label: 'Notifications', icon: Bell, badge: 3 },
-    { section: '' },
-    { id: '/doctor/settings', label: 'Settings', icon: Settings },
-  ],
-  assoc_professor: [
-    { section: 'Main' },
-    { id: '/doctor', label: 'Dashboard', icon: LayoutDashboard },
-    { id: '/doctor/patients', label: 'All Cases', icon: Users },
-    { section: 'Approvals & Review' },
-    { id: '/doctor/approvals', label: 'Approvals Queue', icon: ClipboardCheck, badge: 4 },
-    { id: '/doctor/treatment-plan', label: 'Treatment Plans', icon: ListChecks },
-    { id: '/doctor/prescription', label: 'Prescriptions', icon: Pill },
-    { section: 'Clinical' },
-    { id: '/doctor/dental-chart', label: 'Dental Chart', icon: ScanLine },
-    { section: 'Schedule' },
-    { id: '/doctor/appointments', label: 'Calendar', icon: Calendar },
-    { id: '/doctor/notifications', label: 'Notifications', icon: Bell, badge: 3 },
+    { id: '/doctor/notifications', label: 'Notifications', icon: Bell },
     { section: '' },
     { id: '/doctor/settings', label: 'Settings', icon: Settings },
   ],
@@ -87,7 +38,7 @@ const SIDEBAR_MENUS = {
     { id: '/doctor', label: 'Dept Dashboard', icon: LayoutDashboard },
     { id: '/doctor/patients', label: 'All Cases', icon: Users },
     { section: 'Oversight' },
-    { id: '/doctor/approvals', label: 'Critical Approvals', icon: ShieldCheck, badge: 2 },
+    { id: '/doctor/approvals', label: 'Critical Approvals', icon: ShieldCheck },
     { id: '/doctor/treatment-plan', label: 'Treatment Plans', icon: ListChecks },
     { id: '/doctor/prescription', label: 'Prescriptions', icon: Pill },
     { section: 'Analytics' },
@@ -95,7 +46,7 @@ const SIDEBAR_MENUS = {
     { id: '/doctor/queue', label: 'Department Queue', icon: Kanban },
     { section: 'Schedule' },
     { id: '/doctor/appointments', label: 'Calendar', icon: Calendar },
-    { id: '/doctor/notifications', label: 'Notifications', icon: Bell, badge: 3 },
+    { id: '/doctor/notifications', label: 'Notifications', icon: Bell },
     { section: '' },
     { id: '/doctor/settings', label: 'Settings', icon: Settings },
   ],
@@ -109,7 +60,7 @@ const SIDEBAR_MENUS = {
     { id: '/doctor/register', label: 'Registration', icon: UserPlus },
     { section: 'Schedule' },
     { id: '/doctor/appointments', label: 'Appointments', icon: Calendar },
-    { id: '/doctor/notifications', label: 'Notifications', icon: Bell, badge: 3 },
+    { id: '/doctor/notifications', label: 'Notifications', icon: Bell },
     { section: '' },
     { id: '/doctor/settings', label: 'Settings', icon: Settings },
   ],
@@ -122,7 +73,7 @@ const SIDEBAR_MENUS = {
     { id: '/doctor/queue', label: 'Queue', icon: Kanban },
     { section: 'Schedule' },
     { id: '/doctor/appointments', label: 'Appointments', icon: Calendar },
-    { id: '/doctor/notifications', label: 'Notifications', icon: Bell, badge: 3 },
+    { id: '/doctor/notifications', label: 'Notifications', icon: Bell },
     { section: '' },
     { id: '/doctor/settings', label: 'Settings', icon: Settings },
   ],
@@ -130,11 +81,11 @@ const SIDEBAR_MENUS = {
     { section: 'Main' },
     { id: '/doctor', label: 'Dashboard', icon: LayoutDashboard },
     { section: 'Imaging' },
-    { id: '/doctor/radiology-queue', label: 'Imaging Requests', icon: ScanSearch, badge: 3 },
+    { id: '/doctor/radiology-queue', label: 'Imaging Requests', icon: ScanSearch },
     { id: '/doctor/patients', label: 'Patients', icon: Users },
     { section: 'Schedule' },
     { id: '/doctor/appointments', label: 'Calendar', icon: Calendar },
-    { id: '/doctor/notifications', label: 'Notifications', icon: Bell, badge: 3 },
+    { id: '/doctor/notifications', label: 'Notifications', icon: Bell },
     { section: '' },
     { id: '/doctor/settings', label: 'Settings', icon: Settings },
   ],
@@ -153,8 +104,8 @@ export default function DoctorLayout() {
     return () => { unsubscribeRealtime() }
   }, [user?.id])
 
-  const role = user?.role || 'junior_resident'
-  const menuItems = SIDEBAR_MENUS[role] || SIDEBAR_MENUS.junior_resident
+  const role = user?.role || 'senior_resident'
+  const menuItems = SIDEBAR_MENUS[role] || SIDEBAR_MENUS.senior_resident
   const unreadCount = notifications.filter(n => !n.is_read).length
 
   const handleLogout = () => {
@@ -283,7 +234,7 @@ export default function DoctorLayout() {
                 <div className="fixed inset-0 z-40" onClick={() => setRoleDropdownOpen(false)} />
                 <div className="absolute right-0 top-full mt-1 w-52 bg-white rounded-xl shadow-xl border border-border z-50 py-1 animate-fade-in">
                   <div className="px-4 py-2 text-[10px] font-semibold uppercase tracking-widest text-text-muted">Switch Role (Demo)</div>
-                  {Object.entries(ROLE_LABELS).filter(([k]) => k !== 'patient').map(([key, label]) => (
+                  {Object.entries(ROLE_LABELS).filter(([k]) => k !== 'patient' && k !== 'admin').map(([key, label]) => (
                     <button
                       key={key}
                       onClick={() => handleSwitchRole(key)}

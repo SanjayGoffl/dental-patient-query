@@ -43,7 +43,7 @@ export default function AskDoctor() {
           patient_id: user.id,
           question: newQuery.trim(),
           status: 'pending',
-          current_level: 'junior_resident'
+          current_level: 'senior_resident'
         }])
         .select('*')
         .single()
@@ -81,11 +81,9 @@ export default function AskDoctor() {
           <ArrowRight className="w-3 h-3" />
           <span className="bg-violet-100 text-violet-700 px-2 py-1 rounded font-medium">AI Triage</span>
           <ArrowRight className="w-3 h-3" />
-          <span className="bg-blue-100 text-blue-700 px-2 py-1 rounded font-medium">Junior Resident</span>
+          <span className="bg-blue-100 text-blue-700 px-2 py-1 rounded font-medium">Senior Resident</span>
           <ArrowRight className="w-3 h-3" />
-          <span className="bg-purple-100 text-purple-700 px-2 py-1 rounded font-medium">Senior Resident</span>
-          <ArrowRight className="w-3 h-3" />
-          <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded font-medium">Asst. Professor</span>
+          <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded font-medium">HOD</span>
         </div>
       </div>
 
@@ -121,10 +119,10 @@ export default function AskDoctor() {
                     <MessageSquare className="w-5 h-5 text-primary shrink-0 mt-0.5" />
                     <div>
                       <p className="font-medium text-text text-sm">{q.question}</p>
-                      <div className="flex items-center gap-3 mt-1 text-xs text-text-muted">
-                        <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {q.created_at?.split('T')[0] || new Date().toISOString().split('T')[0]}</span>
-                        {q.current_level && <span>Assigned: {q.current_level.replace('_', ' ')}</span>}
-                      </div>
+                        <div className="flex items-center gap-3 mt-1 text-xs text-text-muted">
+                            <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {q.created_at?.split('T')[0] || new Date().toISOString().split('T')[0]}</span>
+                            {q.current_level && <span>Assigned: {q.current_level.replace(/_/g, ' ')}</span>}
+                          </div>
                     </div>
                   </div>
                   <span className={`badge ${q.status === 'answered' ? 'badge-completed' : 'badge-pending'}`}>

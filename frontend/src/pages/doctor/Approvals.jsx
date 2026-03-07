@@ -18,10 +18,48 @@ export default function Approvals() {
     setLoading(true)
     try {
       const { data } = await supabase
-        .from('approval_queue')
+        .from('approvals')
         .select('*')
         .order('created_at', { ascending: false })
-      setApprovals(data || [])
+
+      const normalizedApprovals = (data || []).map(a => {
+        if (a.appointment_id) return a
+        const raw = a.summary || a.notes || ''
+        const match = raw.match(/Appointment ID:\s*([a-f0-9-]+)/i)
+        return match ? { ...a, appointment_id: match[1] } : a
+      })
+
+      // Fallback source: pending patient appointments
+      // (needed when approvals table insert is blocked by RLS/missing columns)
+      const { data: pendingAppts } = await supabase
+        .from('appointments')
+        .select('id, patient_id, patient_name, department, appointment_date, appointment_time, appointment_type, reason, status, created_at')
+        .eq('status', 'pending_approval')
+        .order('created_at', { ascending: false })
+
+      const mappedFromAppointments = (pendingAppts || []).map(appt => ({
+        id: `appt-${appt.id}`,
+        source: 'appointment',
+        appointment_id: appt.id,
+        patient_id: appt.patient_id,
+        patient_name: appt.patient_name,
+        approval_type: 'Appointment Request',
+        submitted_by_name: appt.patient_name,
+        priority: 'normal',
+        status: 'pending',
+        summary: [
+          `Department: ${appt.department}`,
+          `Date: ${appt.appointment_date} at ${appt.appointment_time}`,
+          `Type: ${appt.appointment_type || 'Visit'}`,
+          appt.reason ? `Reason: ${appt.reason}` : '',
+        ].filter(Boolean).join('\n'),
+        created_at: appt.created_at,
+      }))
+
+      const existingLinkedAppointmentIds = new Set(normalizedApprovals.map(a => a.appointment_id).filter(Boolean))
+      const fallbackOnly = mappedFromAppointments.filter(a => !existingLinkedAppointmentIds.has(a.appointment_id))
+
+      setApprovals([...normalizedApprovals, ...fallbackOnly].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)))
     } finally {
       setLoading(false)
     }
@@ -36,12 +74,14 @@ export default function Approvals() {
   const handleApprove = async (a) => {
     setActing(true)
     try {
-      // Update approval queue status
-      const { error: aqErr } = await supabase
-        .from('approval_queue')
-        .update({ status: 'approved' })
-        .eq('id', a.id)
-      if (aqErr) throw aqErr
+      // Update approvals row status when the source is approvals table
+      if (a.source !== 'appointment') {
+        const { error: aqErr } = await supabase
+          .from('approvals')
+          .update({ status: 'approved', reviewed_by: user?.id || null })
+          .eq('id', a.id)
+        if (aqErr) throw aqErr
+      }
 
       // If this is an appointment request, update the appointments table
       if (a.appointment_id) {
@@ -55,12 +95,46 @@ export default function Approvals() {
           .eq('id', a.appointment_id)
         if (apptErr) console.warn('appointments update warn:', apptErr.message)
 
-        // Get the patient_id from the appointment to send a notification
+        // Get appointment row for downstream sync + notification
         const { data: apptRow } = await supabase
           .from('appointments')
-          .select('patient_id, appointment_date, appointment_time, department')
+          .select('id, patient_id, patient_name, doctor_name, department, appointment_date, appointment_time, appointment_type, reason')
           .eq('id', a.appointment_id)
           .single()
+
+        // Mirror approved portal appointment into staff_appointments so
+        // doctor/op_incharge appointment view can see the same date/time.
+        if (apptRow) {
+          const syncTag = `[portal_appt:${apptRow.id}]`
+          const { data: existingStaffAppt } = await supabase
+            .from('staff_appointments')
+            .select('id')
+            .ilike('notes', `%${syncTag}%`)
+            .maybeSingle()
+
+          const staffPayload = {
+            patient_id: apptRow.patient_id,
+            patient_name: apptRow.patient_name,
+            doctor_name: apptRow.doctor_name || user?.name || 'Staff',
+            department: apptRow.department,
+            appointment_date: apptRow.appointment_date,
+            appointment_time: apptRow.appointment_time,
+            appointment_type: apptRow.appointment_type || 'New',
+            status: 'scheduled',
+            notes: `${syncTag} ${apptRow.reason ? `Reason: ${apptRow.reason}` : ''}`.trim(),
+          }
+
+          if (existingStaffAppt?.id) {
+            await supabase
+              .from('staff_appointments')
+              .update(staffPayload)
+              .eq('id', existingStaffAppt.id)
+          } else {
+            await supabase
+              .from('staff_appointments')
+              .insert(staffPayload)
+          }
+        }
 
         if (apptRow?.patient_id) {
           await supabase.from('notifications').insert({
@@ -91,11 +165,13 @@ export default function Approvals() {
     if (!rejectReason.trim()) { toast.error('Please provide a reason'); return }
     setActing(true)
     try {
-      const { error: aqErr } = await supabase
-        .from('approval_queue')
-        .update({ status: 'rejected', notes: (a.notes ? a.notes + '\n\nRejection reason: ' : 'Rejection reason: ') + rejectReason })
-        .eq('id', a.id)
-      if (aqErr) throw aqErr
+      if (a.source !== 'appointment') {
+        const { error: aqErr } = await supabase
+          .from('approvals')
+          .update({ status: 'rejected', feedback: (a.feedback ? a.feedback + '\n\nRejection reason: ' : 'Rejection reason: ') + rejectReason })
+          .eq('id', a.id)
+        if (aqErr) throw aqErr
+      }
 
       if (a.appointment_id) {
         const { error: apptErr } = await supabase
@@ -106,6 +182,13 @@ export default function Approvals() {
           })
           .eq('id', a.appointment_id)
         if (apptErr) console.warn('appointments update warn:', apptErr.message)
+
+        // Keep mirrored staff_appointments in sync on rejection.
+        const syncTag = `[portal_appt:${a.appointment_id}]`
+        await supabase
+          .from('staff_appointments')
+          .update({ status: 'cancelled' })
+          .ilike('notes', `%${syncTag}%`)
 
         const { data: apptRow } = await supabase
           .from('appointments')
@@ -177,8 +260,8 @@ export default function Approvals() {
                     </span>
                   </div>
 
-                  {a.notes && (
-                    <p className="text-sm text-text-secondary whitespace-pre-line line-clamp-3">{a.notes}</p>
+                  {(a.summary || a.notes) && (
+                    <p className="text-sm text-text-secondary whitespace-pre-line line-clamp-3">{a.summary || a.notes}</p>
                   )}
 
                   <div className="flex flex-wrap gap-3 mt-2 text-xs text-text-muted">
@@ -259,10 +342,10 @@ export default function Approvals() {
               )}
               <div><span className="text-text-secondary">Date:</span> <span className="font-medium ml-1">{new Date(viewApproval.created_at).toLocaleDateString()}</span></div>
             </div>
-            {viewApproval.notes && (
+            {(viewApproval.summary || viewApproval.notes) && (
               <div>
                 <h3 className="font-semibold text-text mb-2 text-sm">Details</h3>
-                <div className="bg-surface-alt rounded-lg p-4 text-sm whitespace-pre-line">{viewApproval.notes}</div>
+                <div className="bg-surface-alt rounded-lg p-4 text-sm whitespace-pre-line">{viewApproval.summary || viewApproval.notes}</div>
               </div>
             )}
             <div className="flex gap-3 justify-end pt-2">

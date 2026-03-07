@@ -12,6 +12,8 @@ export const useAuthStore = create(
       login: async (email, password, role) => {
         set({ isLoading: true })
         try {
+          const LEGACY_PATIENT_EMAILS = ['patient@example.com']
+
           // If patient role, use Supabase Auth
           if (role === 'patient') {
             const { data, error } = await supabase.auth.signInWithPassword({
@@ -19,6 +21,15 @@ export const useAuthStore = create(
               password,
             })
             if (error) throw error
+
+            // Keep demo account from inheriting previous seeded data.
+            // Any new patient account sees only its own fresh records.
+            if (LEGACY_PATIENT_EMAILS.includes((data.user.email || '').toLowerCase())) {
+              await supabase.auth.signOut()
+              set({ isLoading: false })
+              throw new Error('Please use a newly registered patient account to start from zero data.')
+            }
+
             const { data: profile } = await supabase.from('patient_profiles').select('*').eq('id', data.user.id).single()
             
             const user = {
@@ -32,14 +43,26 @@ export const useAuthStore = create(
             return user
           }
 
-          // Non-patient roles: use Supabase Auth (staff accounts must exist in auth)
+          // Non-patient roles: use Supabase Auth, then verify role from profiles table
           const { data, error } = await supabase.auth.signInWithPassword({ email, password })
           if (error) throw error
+
+          // Read the actual role from the profiles table (set during account creation)
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('role, name, department')
+            .eq('id', data.user.id)
+            .single()
+
+          // Use profile role if available; fall back to the caller-provided role
+          const resolvedRole = profile?.role || role
+
           const user = {
             id: data.user.id,
             email: data.user.email,
-            role,
-            name: data.user.user_metadata?.name || email.split('@')[0],
+            role: resolvedRole,
+            name: profile?.name || data.user.user_metadata?.name || email.split('@')[0],
+            department: profile?.department || null,
           }
           set({ user, isAuthenticated: true, isLoading: false })
           return user

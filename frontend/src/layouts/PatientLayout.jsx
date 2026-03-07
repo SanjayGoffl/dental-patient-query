@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Calendar, FileText, Mic, MessageSquare, User, Bell,
-  Settings, LogOut, Menu, ScanLine, Upload, Bot, X
+  Settings, LogOut, Menu, ScanLine, Upload, Bot, X, Pill
 } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
 import { useAppStore } from '../store/appStore'
@@ -13,6 +13,7 @@ const PATIENT_MENU = [
   { id: '/patient/appointments', label: 'Appointments', icon: Calendar },
   { section: 'Health' },
   { id: '/patient/reports', label: 'My Reports', icon: FileText },
+  { id: '/patient/prescriptions', label: 'Prescriptions', icon: Pill },
   { id: '/patient/dental-chart', label: 'Dental Chart', icon: ScanLine },
   { id: '/patient/upload', label: 'Upload Reports', icon: Upload },
   { section: 'AI Assistant' },
